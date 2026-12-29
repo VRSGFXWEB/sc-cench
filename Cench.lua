@@ -1,4 +1,6 @@
--- CenchTools v11.0 -- 404hub UI Style + Sakura Theme + All Fix
+-- CenchTools.lua v11.0 -- 404hub UI Style + Sakura Theme + All Fix
+-- FULL VERSION
+
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -6,7 +8,6 @@ local Lighting = game:GetService("Lighting")
 local VirtualUser = game:GetService("VirtualUser")
 local HttpService = game:GetService("HttpService")
 local SoundService = game:GetService("SoundService")
-local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
@@ -22,9 +23,8 @@ local CFG = {
     MUSIC_API_KEY = "RS-P5IZ8$cR",
     FOLLOW_DISTANCE = 5,
     MAX_CP = 20,
-    PANEL_W = 560,
-    PANEL_H = 460,
-    -- Background sakura pink dari GitHub lu (ganti nama file sesuai upload lu)
+    PANEL_W = 580,
+    PANEL_H = 440,
     BG_URL = "https://raw.githubusercontent.com/VRSGFXWEB/sc-cench/refs/heads/main/sakura.png",
     BACKUP_URL = "https://raw.githubusercontent.com/VRSGFXWEB/sc-cench/refs/heads/main/backup.json",
     GITHUB_TOKEN = "",
@@ -60,19 +60,17 @@ local state = {
     respawnToHighestCP = true,
     copyTrailRec = false, copyTrailTarget = nil, copyTrailThread = nil,
     copyTrailFrames = {}, copyTrailRunning = false, copyTrailRunThread = nil,
-    playerFalls = {}, topAntiJatuh = {},
+    playerFalls = {},
     killAuraEnabled = false, killAuraThread = nil,
     killAuraRadius = CFG.DEFAULT_KILL_RADIUS, killAuraPower = CFG.DEFAULT_KILL_POWER,
     killAuraCooldown = CFG.DEFAULT_KILL_COOLDOWN,
     longjumpHeight = CFG.DEFAULT_LONGJUMP, longjumpEnabled = false,
     carryingRecord = false, carryTarget = nil, carryThread = nil, carryFrames = {},
-    lastCarryNotif = 0,
     stats = { startTime = os.clock(), totalRecorded = 0, totalAutoWalk = 0, totalCP = 0, totalMusicPlayed = 0, totalKills = 0 },
     currentTheme = "Sakura",
 }
 
-local RED    = Color3.fromRGB(255, 70, 100)
-local PINK   = Color3.fromRGB(255, 120, 150)
+local PINK   = Color3.fromRGB(255, 90, 130)
 local PINK_D = Color3.fromRGB(180, 50, 80)
 local DARK   = Color3.fromRGB(14, 14, 20)
 local DARK2  = Color3.fromRGB(22, 22, 30)
@@ -121,7 +119,6 @@ local function notify(text)
     end)
 end
 
--- Vector helpers
 local function encVec(v) if not v then return nil end return {x=v.X, y=v.Y, z=v.Z} end
 local function decVec(t) if not t then return nil end return Vector3.new(t.x or 0, t.y or 0, t.z or 0) end
 local function encCF(cf) if not cf then return nil end return {pos=encVec(cf.Position), look=encVec(cf.LookVector)} end
@@ -132,7 +129,7 @@ local function decCF(t)
     return CFrame.lookAt(pos, pos + look)
 end
 
--- ================== ANTI-AFK ==================
+-- ANTI-AFK
 task.spawn(function()
     while true do
         task.wait(25)
@@ -145,7 +142,7 @@ task.spawn(function()
     end
 end)
 
--- ================== ESP ==================
+-- ESP
 local function buildESP(target)
     local c = target.Character
     if not c then return end
@@ -207,6 +204,7 @@ local function updateESPLines()
         end
     end
 end
+
 RunService.RenderStepped:Connect(function()
     if state.espOn then updateESPLines() end
 end)
@@ -220,7 +218,7 @@ end
 Players.PlayerAdded:Connect(hookPlayerESP)
 for _, p in ipairs(Players:GetPlayers()) do hookPlayerESP(p) end
 
--- ================== SPEED ==================
+-- SPEED
 local function rampSpeed(target)
     task.spawn(function()
         local _, _, hum = getChar()
@@ -235,7 +233,7 @@ local function rampSpeed(target)
     end)
 end
 
--- ================== FLY (BODYVELOCITY + BODYGYRO) ==================
+-- FLY
 local function stopFly()
     state.flyEnabled = false
     if state.flyThread then task.cancel(state.flyThread); state.flyThread = nil end
@@ -287,8 +285,7 @@ local function startFly()
             local dir = (camCF.LookVector * move.Z) + (camCF.RightVector * move.X)
             local up = UserInputService:IsKeyDown(Enum.KeyCode.Space) and 1 or 0
             local down = UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) and -1 or 0
-            local vert = Vector3.new(0, (up + down), 0)
-            local finalDir = dir + vert
+            local finalDir = dir + Vector3.new(0, (up + down), 0)
             if finalDir.Magnitude > 0 then finalDir = finalDir.Unit end
             v.Velocity = finalDir * state.flySpeed
             g.CFrame = camCF
@@ -297,7 +294,6 @@ local function startFly()
     end)
 end
 
--- ================== LONG JUMP ==================
 local function applyLongJump()
     local _, _, hum = getChar()
     if not hum then return end
@@ -309,11 +305,11 @@ local function applyLongJump()
     end
 end
 
--- ================== KILL AURA ==================
+-- KILL AURA
 local function startKillAura()
     if state.killAuraThread then task.cancel(state.killAuraThread); state.killAuraThread = nil end
     state.killAuraEnabled = true
-    notify("Kill Aura ON (radius " .. state.killAuraRadius .. ")")
+    notify("Kill Aura ON")
     state.killAuraThread = task.spawn(function()
         while state.killAuraEnabled do
             task.wait(state.killAuraCooldown)
@@ -326,10 +322,7 @@ local function startKillAura()
                     if prp and phum and phum.Health > 0 then
                         local dist = (prp.Position - rp.Position).Magnitude
                         if dist <= state.killAuraRadius then
-                            -- damage + knockback jauh
-                            pcall(function()
-                                phum:TakeDamage(phum.MaxHealth)
-                            end)
+                            pcall(function() phum:TakeDamage(phum.MaxHealth) end)
                             pcall(function()
                                 local bv = Instance.new("BodyVelocity")
                                 bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
@@ -352,7 +345,7 @@ local function stopKillAura()
     notify("Kill Aura OFF")
 end
 
--- ================== FOLLOW ==================
+-- FOLLOW
 local followThread = nil
 local function startFollow(targetName)
     if followThread then task.cancel(followThread); followThread = nil end
@@ -380,8 +373,7 @@ local function stopFollow()
     notify("Follow OFF")
 end
 
--- ================== AUTO GENDONG DETECTOR ==================
--- Kalau ada player yang bawa kita (duduk/gendong), auto-record + save
+-- AUTO GENDONG DETECTOR
 local function checkCarry()
     local c, rp, hum = getChar()
     if not c or not rp then return end
@@ -393,23 +385,16 @@ local function checkCarry()
                 local char = part0.Parent
                 if char:FindFirstChildOfClass("Humanoid") then
                     local plr = Players:GetPlayerFromCharacter(char)
-                    if plr and plr ~= player then
-                        carriedBy = plr.Name
-                        break
-                    end
+                    if plr and plr ~= player then carriedBy = plr.Name; break end
                 end
             end
         end
     end
-    -- juga cek SeatWeld
-    if not carriedBy then
-        local seat = c:FindFirstChildOfClass("Humanoid") and c.Humanoid.SeatPart
-        if seat then
-            local model = seat.Parent
-            if model then
-                local plr = Players:GetPlayerFromCharacter(model)
-                if plr and plr ~= player then carriedBy = plr.Name end
-            end
+    if not carriedBy and hum and hum.SeatPart then
+        local model = hum.SeatPart.Parent
+        if model then
+            local plr = Players:GetPlayerFromCharacter(model)
+            if plr and plr ~= player then carriedBy = plr.Name end
         end
     end
 
@@ -418,16 +403,11 @@ local function checkCarry()
             state.carryingRecord = true
             state.carryTarget = carriedBy
             state.carryFrames = {}
-            notify("Digendong oleh " .. carriedBy .. " — mulai record!")
+            notify("Digendong " .. carriedBy .. " — mulai record!")
             state.carryThread = task.spawn(function()
                 while state.carryingRecord do
                     local _, rpp = getChar()
-                    if rpp then
-                        table.insert(state.carryFrames, {
-                            pos = rpp.Position,
-                            time = os.clock(),
-                        })
-                    end
+                    if rpp then table.insert(state.carryFrames, { pos = rpp.Position, time = os.clock() }) end
                     task.wait(CFG.RECORD_INTERVAL)
                 end
             end)
@@ -457,7 +437,7 @@ task.spawn(function()
     end
 end)
 
--- ================== AUTOWALK AI ==================
+-- AUTOWALK AI
 local function hideAutoWalkStopBtn()
     if state.autoWalkStopBtn then pcall(function() state.autoWalkStopBtn:Destroy() end) state.autoWalkStopBtn = nil end
 end
@@ -482,6 +462,15 @@ local function showAutoWalkStopBtn()
     state.autoWalkStopBtn = btn
 end
 
+local function stopAutoWalkDefault()
+    state.autoWalkDefaultActive = false
+    if state.autoWalkRunThread then task.cancel(state.autoWalkRunThread); state.autoWalkRunThread = nil end
+    hideAutoWalkStopBtn()
+    local _, _, hum = getChar()
+    if hum then hum:Move(Vector3.zero) end
+    notify("AutoWalk AI OFF")
+end
+
 local function startAutoWalkDefault(frames)
     state.autoWalkDefaultActive = true
     notify("AutoWalk AI ON")
@@ -495,52 +484,41 @@ local function startAutoWalkDefault(frames)
         end
         if not f or #f < 2 then notify("No AutoWalk data"); return end
         while state.autoWalkDefaultActive do
-            local start = os.clock()
-            local base = f[1].time
-            local i = 1
+            local start = os.clock(); local base = f[1].time; local i = 1
             while state.autoWalkDefaultActive and i <= #f do
                 local _, rp, hum = getChar()
                 if not rp or not hum then break end
                 if state.fallRecovering then
-                    local nearIdx = i
-                    local best = math.huge
+                    local nearIdx = i; local best = math.huge
                     for k = i, math.min(i + 20, #f) do
-                        local fr = f[k]
-                        local dest = fr.pos or fr.targetPos
+                        local fr = f[k]; local dest = fr.pos or fr.targetPos
                         if dest then
                             local d = (dest - rp.Position).Magnitude
                             if d < best then best = d; nearIdx = k end
                         end
                     end
-                    local fr = f[nearIdx]
-                    local dest = fr.pos or fr.targetPos
+                    local fr = f[nearIdx]; local dest = fr.pos or fr.targetPos
                     if dest and (dest - rp.Position).Magnitude > 2 then
-                        local dir = (dest - rp.Position).Unit
-                        hum:Move(dir, true)
+                        hum:Move((dest - rp.Position).Unit, true)
                     else
-                        state.fallRecovering = false
-                        i = nearIdx
+                        state.fallRecovering = false; i = nearIdx
                         start = os.clock() - (f[i].time - base)
                     end
                     task.wait(0.05)
                 else
                     local now = os.clock() - start
                     if now >= f[i].time - base then
-                        local fr = f[i]
-                        local dest = fr.pos or fr.targetPos
+                        local fr = f[i]; local dest = fr.pos or fr.targetPos
                         if dest then
                             local jitter = Vector3.new((math.random()-0.5)*CFG.JITTER, 0, (math.random()-0.5)*CFG.JITTER)
                             if (dest - rp.Position).Magnitude < 35 then
                                 rp.CFrame = CFrame.new(dest + jitter)
                             else
-                                local dir = (dest - rp.Position).Unit
-                                hum:Move(dir, true)
+                                hum:Move((dest - rp.Position).Unit, true)
                             end
                         end
                         i = i + 1
-                    else
-                        task.wait(0.01)
-                    end
+                    else task.wait(0.01) end
                 end
             end
             if state.autoWalkDefaultActive then task.wait(0.5) end
@@ -551,20 +529,9 @@ local function startAutoWalkDefault(frames)
     end)
 end
 
-local function stopAutoWalkDefault()
-    state.autoWalkDefaultActive = false
-    if state.autoWalkRunThread then task.cancel(state.autoWalkRunThread); state.autoWalkRunThread = nil end
-    hideAutoWalkStopBtn()
-    local _, _, hum = getChar()
-    if hum then hum:Move(Vector3.zero) end
-    notify("AutoWalk AI OFF")
-end
-
 local function startAutoWalkRecord(targetName)
     if state.autoWalkRec then stopAutoWalkRecord() end
-    state.autoWalkRec = true
-    state.autoWalkRecTarget = targetName
-    state.autoWalkRecFrames = {}
+    state.autoWalkRec = true; state.autoWalkRecTarget = targetName; state.autoWalkRecFrames = {}
     notify("AutoWalk record: " .. targetName)
     state.autoWalkRecThread = task.spawn(function()
         while state.autoWalkRec do
@@ -573,10 +540,8 @@ local function startAutoWalkRecord(targetName)
                 local t = Players:FindFirstChild(targetName)
                 local trp = (t and t.Character) and t.Character:FindFirstChild("HumanoidRootPart") or nil
                 table.insert(state.autoWalkRecFrames, {
-                    pos = rp.Position,
-                    targetPos = trp and trp.Position or nil,
-                    offset = trp and (rp.Position - trp.Position) or Vector3.zero,
-                    time = os.clock(),
+                    pos = rp.Position, targetPos = trp and trp.Position or nil,
+                    offset = trp and (rp.Position - trp.Position) or Vector3.zero, time = os.clock(),
                 })
             end
             task.wait(CFG.RECORD_INTERVAL)
@@ -595,9 +560,7 @@ local function stopAutoWalkRecord()
         if refreshSavedList then refreshSavedList() end
         if refreshAutoWalkList then refreshAutoWalkList() end
         notify("Saved " .. key .. " (" .. #state.autoWalkRecFrames .. " frames)")
-    else
-        notify("AutoWalk record terlalu pendek")
-    end
+    else notify("AutoWalk record terlalu pendek") end
 end
 
 local function runAutoWalk(savedName)
@@ -606,21 +569,17 @@ local function runAutoWalk(savedName)
     startAutoWalkDefault(data.frames)
 end
 
--- ================== COPY TRAIL ==================
+-- COPY TRAIL
 local function startCopyTrail(targetName)
     if state.copyTrailRec then return end
-    state.copyTrailRec = true
-    state.copyTrailTarget = targetName
-    state.copyTrailFrames = {}
+    state.copyTrailRec = true; state.copyTrailTarget = targetName; state.copyTrailFrames = {}
     notify("Copy Trail: " .. targetName)
     state.copyTrailThread = task.spawn(function()
         while state.copyTrailRec do
             local t = Players:FindFirstChild(targetName)
             if t and t.Character then
                 local trp = t.Character:FindFirstChild("HumanoidRootPart")
-                if trp then
-                    table.insert(state.copyTrailFrames, { pos = trp.Position, time = os.clock() })
-                end
+                if trp then table.insert(state.copyTrailFrames, { pos = trp.Position, time = os.clock() }) end
             end
             task.wait(CFG.RECORD_INTERVAL)
         end
@@ -636,9 +595,7 @@ local function stopCopyTrail()
         state.saved[key] = { type = "copytrail", frames = state.copyTrailFrames, target = name }
         if refreshSavedList then refreshSavedList() end
         notify("Saved " .. key .. " (" .. #state.copyTrailFrames .. " frames)")
-    else
-        notify("Copy Trail terlalu pendek")
-    end
+    else notify("Copy Trail terlalu pendek") end
 end
 
 local function runCopyTrail(savedName)
@@ -654,23 +611,19 @@ local function runCopyTrail(savedName)
             if not rp or not hum then break end
             local now = os.clock() - start
             if now >= frames[i].time - base then
-                rp.CFrame = CFrame.new(frames[i].pos)
-                i = i + 1
+                rp.CFrame = CFrame.new(frames[i].pos); i = i + 1
             else task.wait(0.01) end
         end
         state.copyTrailRunning = false
     end)
 end
 
--- ================== AUTO RESPAWN ==================
+-- AUTO RESPAWN
 local function saveSafePos()
     local _, rp = getChar()
     if rp then
-        state.lastSafePos = rp.Position
-        state.lastSafeCF = rp.CFrame
-        if state.currentCP > 0 and rp.Position.Y > -50 then
-            state.cpSafePos[state.currentCP] = rp.CFrame
-        end
+        state.lastSafePos = rp.Position; state.lastSafeCF = rp.CFrame
+        if state.currentCP > 0 and rp.Position.Y > -50 then state.cpSafePos[state.currentCP] = rp.CFrame end
     end
 end
 
@@ -707,17 +660,14 @@ task.spawn(function()
                     hum:ChangeState(Enum.HumanoidStateType.Jumping)
                     notify("Jatuh! Respawn ke " .. (label or "pos aman"))
                     task.wait(CFG.AUTO_RESPAWN_DELAY)
-                    if not state.autoWalkDefaultActive then
-                        task.wait(0.3)
-                        state.fallRecovering = false
-                    end
+                    if not state.autoWalkDefaultActive then task.wait(0.3); state.fallRecovering = false end
                 end
             end
         end
     end
 end)
 
--- ================== RECORD / REPLAY ==================
+-- RECORD/REPLAY
 local function clearTrail()
     for _, p in ipairs(state.trailParts) do if p and p.Parent then p:Destroy() end end
     state.trailParts = {}
@@ -817,7 +767,7 @@ local function runFrames(frames, name)
     end)
 end
 
--- ================== CP SYSTEM ==================
+-- CP SYSTEM
 local function setCP(num, requireJump)
     local _, rp = getChar(); if not rp then return end
     if num < 1 or num > CFG.MAX_CP then return end
@@ -831,29 +781,20 @@ end
 
 local function teleportCP(num)
     if not state.cpPositions[num] then notify("CP " .. num .. " belum diset"); return end
-    if num > 1 and not state.cpPositions[num-1] then
-        notify("Harus set CP " .. (num-1) .. " dulu!")
-        return
-    end
+    if num > 1 and not state.cpPositions[num-1] then notify("Harus set CP " .. (num-1) .. " dulu!"); return end
     local _, rp = getChar()
-    if rp then
-        rp.CFrame = state.cpPositions[num] + Vector3.new(0, 3, 0)
-        notify("TP ke CP " .. num)
-    end
+    if rp then rp.CFrame = state.cpPositions[num] + Vector3.new(0, 3, 0); notify("TP ke CP " .. num) end
 end
 
--- ================== AUTO CP (Normal/Instant + Progress Bar) ==================
+-- AUTO CP
 local function showAutoCPBar()
     if state.autoCPBar then state.autoCPBar:Destroy() end
     local bar = Instance.new("Frame")
     bar.Name = "AutoCPBar"
     bar.Size = UDim2.new(0, 360, 0, 42)
     bar.Position = UDim2.new(0.5, -180, 0, 90)
-    bar.BackgroundColor3 = DARK2
-    bar.BackgroundTransparency = 0.05
-    bar.BorderSizePixel = 0
-    bar.ZIndex = 650
-    bar.Parent = gui
+    bar.BackgroundColor3 = DARK2; bar.BackgroundTransparency = 0.05
+    bar.BorderSizePixel = 0; bar.ZIndex = 650; bar.Parent = gui
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 12); c.Parent = bar
     local s = Instance.new("UIStroke"); s.Color = PINK; s.Thickness = 1.5; s.Parent = bar
     local lbl = Instance.new("TextLabel")
@@ -874,6 +815,15 @@ local function showAutoCPBar()
     return lbl
 end
 
+local function stopAutoCP()
+    state.autoCPEnabled = false
+    if state.autoCPThread then task.cancel(state.autoCPThread); state.autoCPThread = nil end
+    if state.autoCPBar then state.autoCPBar:Destroy(); state.autoCPBar = nil end
+    local _, _, hum = getChar()
+    if hum then hum:Move(Vector3.zero) end
+    notify("Auto CP OFF")
+end
+
 local function startAutoCP()
     if state.autoCPThread then task.cancel(state.autoCPThread); state.autoCPThread = nil end
     state.autoCPEnabled = true
@@ -890,13 +840,11 @@ local function startAutoCP()
                         state.currentCP = nxt
                         rp.CFrame = targetCF + Vector3.new(0, 3, 0)
                         task.wait(0.4)
-                    else -- Normal: jalan/lari ngikutin arah CP
+                    else
                         local dest = targetCF.Position
                         local dist = (dest - rp.Position).Magnitude
-                        local speed = state.speed > 0 and state.speed or 16
                         if dist > 3 then
-                            local dir = (dest - rp.Position).Unit
-                            hum:Move(dir, true)
+                            hum:Move((dest - rp.Position).Unit, true)
                             rp.CFrame = CFrame.new(rp.Position, Vector3.new(dest.X, rp.Position.Y, dest.Z))
                         else
                             state.currentCP = nxt
@@ -906,113 +854,82 @@ local function startAutoCP()
                     if lbl and lbl.Parent then
                         lbl.Text = "Auto CP: CP " .. state.currentCP .. "/" .. getHighestCP() .. " (" .. state.autoCPMode .. ")"
                     end
-                else
-                    task.wait(0.5)
-                end
-            else
-                task.wait(0.5)
-            end
+                else task.wait(0.5) end
+            else task.wait(0.5) end
         end
     end)
 end
 
-local function stopAutoCP()
-    state.autoCPEnabled = false
-    if state.autoCPThread then task.cancel(state.autoCPThread); state.autoCPThread = nil end
-    if state.autoCPBar then state.autoCPBar:Destroy(); state.autoCPBar = nil end
-    local _, _, hum = getChar()
-    if hum then hum:Move(Vector3.zero) end
-    notify("Auto CP OFF")
-end
-
--- ================== TELEPORT ==================
+-- TELEPORT
 local function teleportToPlayer(name)
     if os.clock() - state.lastTp < CFG.TP_COOLDOWN then return false end
     local t = Players:FindFirstChild(name)
     if not t or not t.Character then return false end
     local trp = t.Character:FindFirstChild("HumanoidRootPart")
     local _, rp = getChar()
-    if trp and rp then
-        rp.CFrame = trp.CFrame + Vector3.new(0, 3, 0)
-        state.lastTp = os.clock()
-        return true
-    end
+    if trp and rp then rp.CFrame = trp.CFrame + Vector3.new(0, 3, 0); state.lastTp = os.clock(); return true end
     return false
 end
 
--- ================== GRAPHICS / THEMES ==================
+-- THEMES
 local themeEffects = { cc = nil, atmo = nil, bloom = nil }
 local function applyTheme(themeName)
     state.currentTheme = themeName
-    -- hapus lama
     if themeEffects.cc then themeEffects.cc:Destroy(); themeEffects.cc = nil end
     if themeEffects.atmo then themeEffects.atmo:Destroy(); themeEffects.atmo = nil end
     if themeEffects.bloom then themeEffects.bloom:Destroy(); themeEffects.bloom = nil end
 
-    local cc = Instance.new("ColorCorrectionEffect")
-    cc.Name = "Cench_CC"
-    cc.Parent = Lighting
-    themeEffects.cc = cc
-
-    local atmo = Instance.new("Atmosphere")
-    atmo.Name = "Cench_Atmo"
-    atmo.Parent = Lighting
-    themeEffects.atmo = atmo
-
-    local bloom = Instance.new("BloomEffect")
-    bloom.Name = "Cench_Bloom"
-    bloom.Parent = Lighting
-    themeEffects.bloom = bloom
+    local cc = Instance.new("ColorCorrectionEffect"); cc.Name = "Cench_CC"; cc.Parent = Lighting; themeEffects.cc = cc
+    local atmo = Instance.new("Atmosphere"); atmo.Name = "Cench_Atmo"; atmo.Parent = Lighting; themeEffects.atmo = atmo
+    local bloom = Instance.new("BloomEffect"); bloom.Name = "Cench_Bloom"; bloom.Parent = Lighting; themeEffects.bloom = bloom
 
     if themeName == "Sakura" then
         Lighting.ClockTime = 14; Lighting.Brightness = 2
-        cc.TintColor = Color3.fromRGB(255, 190, 210); cc.Saturation = 0.3; cc.Contrast = 0.1; cc.Brightness = 0.05
-        atmo.Color = Color3.fromRGB(255, 180, 210); atmo.Decay = Color3.fromRGB(180, 100, 130)
+        cc.TintColor = Color3.fromRGB(255,190,210); cc.Saturation = 0.3; cc.Contrast = 0.1; cc.Brightness = 0.05
+        atmo.Color = Color3.fromRGB(255,180,210); atmo.Decay = Color3.fromRGB(180,100,130)
         atmo.Density = 0.35; atmo.Offset = 0.2; atmo.Glare = 0.4; atmo.Haze = 1.8
         bloom.Intensity = 0.7; bloom.Size = 26; bloom.Threshold = 0.85
     elseif themeName == "Senja" then
         Lighting.ClockTime = 18; Lighting.Brightness = 1.5
-        cc.TintColor = Color3.fromRGB(255, 180, 120); cc.Saturation = 0.25; cc.Contrast = 0.15
-        atmo.Color = Color3.fromRGB(255, 170, 120); atmo.Decay = Color3.fromRGB(160, 90, 60)
+        cc.TintColor = Color3.fromRGB(255,180,120); cc.Saturation = 0.25; cc.Contrast = 0.15
+        atmo.Color = Color3.fromRGB(255,170,120); atmo.Decay = Color3.fromRGB(160,90,60)
         atmo.Density = 0.4; atmo.Glare = 0.3; atmo.Haze = 1.5
         bloom.Intensity = 0.6; bloom.Size = 24; bloom.Threshold = 0.9
     elseif themeName == "Malam" then
         Lighting.ClockTime = 0; Lighting.Brightness = 1
-        cc.TintColor = Color3.fromRGB(150, 170, 255); cc.Saturation = 0.15; cc.Contrast = 0.2
-        atmo.Color = Color3.fromRGB(40, 50, 90); atmo.Decay = Color3.fromRGB(20, 30, 60)
+        cc.TintColor = Color3.fromRGB(150,170,255); cc.Saturation = 0.15; cc.Contrast = 0.2
+        atmo.Color = Color3.fromRGB(40,50,90); atmo.Decay = Color3.fromRGB(20,30,60)
         atmo.Density = 0.3; atmo.Glare = 0.5; atmo.Haze = 0.8
         bloom.Intensity = 0.4; bloom.Size = 20; bloom.Threshold = 1.0
     elseif themeName == "Pagi" then
         Lighting.ClockTime = 7; Lighting.Brightness = 2.2
-        cc.TintColor = Color3.fromRGB(255, 240, 220); cc.Saturation = 0.2
-        atmo.Color = Color3.fromRGB(240, 230, 210); atmo.Decay = Color3.fromRGB(180, 160, 140)
+        cc.TintColor = Color3.fromRGB(255,240,220); cc.Saturation = 0.2
+        atmo.Color = Color3.fromRGB(240,230,210); atmo.Decay = Color3.fromRGB(180,160,140)
         atmo.Density = 0.25; atmo.Glare = 0.2; atmo.Haze = 1.0
         bloom.Intensity = 0.3; bloom.Size = 18; bloom.Threshold = 1.0
     elseif themeName == "Siang" then
         Lighting.ClockTime = 12; Lighting.Brightness = 3
-        cc.TintColor = Color3.fromRGB(255, 255, 255); cc.Saturation = 0.1
-        atmo.Color = Color3.fromRGB(220, 230, 255); atmo.Decay = Color3.fromRGB(150, 160, 180)
+        cc.TintColor = Color3.fromRGB(255,255,255); cc.Saturation = 0.1
+        atmo.Color = Color3.fromRGB(220,230,255); atmo.Decay = Color3.fromRGB(150,160,180)
         atmo.Density = 0.2; atmo.Glare = 0.1; atmo.Haze = 0.6
         bloom.Intensity = 0.2; bloom.Size = 16; bloom.Threshold = 1.1
     elseif themeName == "Neon" then
         Lighting.ClockTime = 2; Lighting.Brightness = 1.2
-        cc.TintColor = Color3.fromRGB(120, 255, 220); cc.Saturation = 0.6; cc.Contrast = 0.25
-        atmo.Color = Color3.fromRGB(80, 200, 255); atmo.Decay = Color3.fromRGB(100, 50, 200)
+        cc.TintColor = Color3.fromRGB(120,255,220); cc.Saturation = 0.6; cc.Contrast = 0.25
+        atmo.Color = Color3.fromRGB(80,200,255); atmo.Decay = Color3.fromRGB(100,50,200)
         atmo.Density = 0.4; atmo.Glare = 0.6; atmo.Haze = 1.2
         bloom.Intensity = 0.9; bloom.Size = 30; bloom.Threshold = 0.7
     end
     notify("Theme: " .. themeName)
 end
 
--- ================== MUSIC FIX ==================
+-- MUSIC
 local function extractAudioUrl(track)
     if type(track) ~= "table" then return nil end
     local url = nil
     if track.data and track.data.url then url = track.data.url end
     url = url or track.url or track.audio or track.link or track.download
-    if type(url) == "string" then
-        url = url:gsub("%s+", "") -- buang spasi
-    end
+    if type(url) == "string" then url = url:gsub("%s+", "") end
     return url
 end
 local function extractTitle(track)
@@ -1066,33 +983,22 @@ end
 
 local function playMusic(track)
     if not track then return end
-    if state.musicSound then
-        pcall(function() state.musicSound:Stop(); state.musicSound:Destroy() end)
-        state.musicSound = nil
-    end
+    if state.musicSound then pcall(function() state.musicSound:Stop(); state.musicSound:Destroy() end) state.musicSound = nil end
     local audioUrl = extractAudioUrl(track)
     local title = extractTitle(track)
     local thumb = extractThumb(track)
     if not audioUrl then notify("URL audio kosong"); return end
     local snd = Instance.new("Sound")
-    snd.Name = "Cench_Music"
-    snd.SoundId = audioUrl
-    snd.Volume = 4
-    snd.Looped = false
-    snd.PlayOnRemove = false
+    snd.Name = "Cench_Music"; snd.SoundId = audioUrl
+    snd.Volume = 4; snd.Looped = false
     snd.Parent = SoundService
-    state.musicSound = snd
-    state.musicPlaying = true
+    state.musicSound = snd; state.musicPlaying = true
     state.musicCurrent = track
     state.stats.totalMusicPlayed = state.stats.totalMusicPlayed + 1
     local ok = pcall(function() snd:Play() end)
     if not ok then
-        -- retry sekali lagi dgn SoundId tanpa query
         local clean = audioUrl:match("^[^?]+")
-        if clean then
-            snd.SoundId = clean
-            pcall(function() snd:Play() end)
-        end
+        if clean then snd.SoundId = clean; pcall(function() snd:Play() end) end
     end
     if updateDynamicBar then updateDynamicBar(title, thumb) end
     notify("Now playing: " .. title)
@@ -1103,21 +1009,15 @@ local function playMusic(track)
 end
 
 local function stopMusic()
-    if state.musicSound then
-        pcall(function() state.musicSound:Stop(); state.musicSound:Destroy() end)
-        state.musicSound = nil
-    end
+    if state.musicSound then pcall(function() state.musicSound:Stop(); state.musicSound:Destroy() end) state.musicSound = nil end
     state.musicPlaying = false
     if updateDynamicBar then updateDynamicBar(nil, nil) end
 end
 
--- ================== AUTO CLAIM ==================
 local function autoClaim()
     for _, obj in ipairs(workspace:GetDescendants()) do
-        if obj:IsA("ClickDetector") then
-            pcall(function() fireclickdetector(obj) end)
-        elseif obj:IsA("ProximityPrompt") then
-            pcall(function() if obj.Enabled then fireproximityprompt(obj) end end)
+        if obj:IsA("ClickDetector") then pcall(function() fireclickdetector(obj) end)
+        elseif obj:IsA("ProximityPrompt") then pcall(function() if obj.Enabled then fireproximityprompt(obj) end end)
         end
     end
     notify("Auto Claim dijalankan")
@@ -1132,7 +1032,7 @@ local function unlockItems()
     notify("Unlock dijalankan")
 end
 
--- ================== BACKUP / RESTORE ==================
+-- BACKUP
 local function serializeData()
     local savedEnc = {}
     for name, data in pairs(state.saved) do
@@ -1145,21 +1045,13 @@ local function serializeData()
         end
         savedEnc[name] = { type = data.type, target = data.target, frames = framesEnc }
     end
-    local cpEnc = {}
-    for i, cf in pairs(state.cpPositions) do cpEnc[tostring(i)] = encCF(cf) end
-    local cpSafeEnc = {}
-    for i, cf in pairs(state.cpSafePos) do cpSafeEnc[tostring(i)] = encCF(cf) end
-    local cpJumpEnc = {}
-    for i, v in pairs(state.cpRequireJump) do cpJumpEnc[tostring(i)] = v end
+    local cpEnc = {}; for i, cf in pairs(state.cpPositions) do cpEnc[tostring(i)] = encCF(cf) end
+    local cpSafeEnc = {}; for i, cf in pairs(state.cpSafePos) do cpSafeEnc[tostring(i)] = encCF(cf) end
+    local cpJumpEnc = {}; for i, v in pairs(state.cpRequireJump) do cpJumpEnc[tostring(i)] = v end
     return {
         saved = savedEnc, playlist = state.playlist,
         cpPositions = cpEnc, cpSafePos = cpSafeEnc, cpRequireJump = cpJumpEnc,
-        stats = {
-            totalRecorded = state.stats.totalRecorded,
-            totalAutoWalk = state.stats.totalAutoWalk,
-            totalCP = state.stats.totalCP,
-            totalMusicPlayed = state.stats.totalMusicPlayed,
-        },
+        stats = { totalRecorded = state.stats.totalRecorded, totalAutoWalk = state.stats.totalAutoWalk, totalCP = state.stats.totalCP, totalMusicPlayed = state.stats.totalMusicPlayed },
     }
 end
 
@@ -1173,11 +1065,9 @@ local function deserializeData(data)
                 for _, f in ipairs(d.frames) do
                     if type(f) == "table" then
                         table.insert(frames, {
-                            pos = decVec(f.pos),
-                            targetPos = decVec(f.targetPos),
+                            pos = decVec(f.pos), targetPos = decVec(f.targetPos),
                             offset = decVec(f.offset) or Vector3.zero,
-                            jumped = f.jumped or false,
-                            time = f.time or os.clock(),
+                            jumped = f.jumped or false, time = f.time or os.clock(),
                         })
                     end
                 end
@@ -1193,26 +1083,13 @@ local function deserializeData(data)
     end
     state.cpPositions = {}; state.cpSafePos = {}; state.cpRequireJump = {}
     if type(data.cpPositions) == "table" then
-        for k, v in pairs(data.cpPositions) do
-            local idx = tonumber(k)
-            if idx and type(v) == "table" then
-                local cf = decCF(v); if cf then state.cpPositions[idx] = cf end
-            end
-        end
+        for k, v in pairs(data.cpPositions) do local idx = tonumber(k); if idx and type(v) == "table" then local cf = decCF(v); if cf then state.cpPositions[idx] = cf end end end
     end
     if type(data.cpSafePos) == "table" then
-        for k, v in pairs(data.cpSafePos) do
-            local idx = tonumber(k)
-            if idx and type(v) == "table" then
-                local cf = decCF(v); if cf then state.cpSafePos[idx] = cf end
-            end
-        end
+        for k, v in pairs(data.cpSafePos) do local idx = tonumber(k); if idx and type(v) == "table" then local cf = decCF(v); if cf then state.cpSafePos[idx] = cf end end end
     end
     if type(data.cpRequireJump) == "table" then
-        for k, v in pairs(data.cpRequireJump) do
-            local idx = tonumber(k)
-            if idx then state.cpRequireJump[idx] = v and true or false end
-        end
+        for k, v in pairs(data.cpRequireJump) do local idx = tonumber(k); if idx then state.cpRequireJump[idx] = v and true or false end end
     end
     if type(data.stats) == "table" then
         for _, key in ipairs({"totalRecorded","totalAutoWalk","totalCP","totalMusicPlayed"}) do
@@ -1268,32 +1145,26 @@ end
 
 task.spawn(function() task.wait(2); fetchBackupFromGithub(true) end)
 
--- ================== GUI 404HUB STYLE ==================
+-- ================== GUI (404HUB STYLE) ==================
 local gui = Instance.new("ScreenGui")
 gui.Name = "CenchTools"
 gui.ResetOnSpawn = false
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = player:WaitForChild("PlayerGui")
 
--- Floating toggle button
 local vBtn = Instance.new("TextButton")
 vBtn.Size = UDim2.new(0, 50, 0, 50)
 vBtn.Position = UDim2.new(0, 16, 0, 16)
 vBtn.BackgroundColor3 = PINK
 vBtn.BackgroundTransparency = 0.1
-vBtn.TextColor3 = WHITE
-vBtn.Text = "C"
-vBtn.Font = Enum.Font.GothamBlack
-vBtn.TextSize = 22
-vBtn.BorderSizePixel = 0
-vBtn.ZIndex = 600
-vBtn.Active = true
-vBtn.AutoButtonColor = true
+vBtn.TextColor3 = WHITE; vBtn.Text = "C"
+vBtn.Font = Enum.Font.GothamBlack; vBtn.TextSize = 22
+vBtn.BorderSizePixel = 0; vBtn.ZIndex = 600
+vBtn.Active = true; vBtn.AutoButtonColor = true
 vBtn.Parent = gui
 local vc = Instance.new("UICorner"); vc.CornerRadius = UDim.new(1, 0); vc.Parent = vBtn
 local vstroke = Instance.new("UIStroke"); vstroke.Color = WHITE; vstroke.Thickness = 1.5; vstroke.Transparency = 0.3; vstroke.Parent = vBtn
 
--- Main Panel
 local panel = Instance.new("Frame")
 panel.Name = "MainPanel"
 panel.Size = UDim2.new(0, CFG.PANEL_W, 0, CFG.PANEL_H)
@@ -1308,27 +1179,25 @@ panel.Parent = gui
 local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(0, 16); pc.Parent = panel
 local pstroke = Instance.new("UIStroke"); pstroke.Color = PINK; pstroke.Thickness = 1.5; pstroke.Transparency = 0.4; pstroke.Parent = panel
 
--- Background Image (Sakura pink)
+local bgFallback = Instance.new("Frame")
+bgFallback.Size = UDim2.new(1, 0, 1, 0)
+bgFallback.BackgroundColor3 = Color3.fromRGB(30, 15, 25)
+bgFallback.BackgroundTransparency = 0.15
+bgFallback.BorderSizePixel = 0
+bgFallback.ZIndex = 51
+bgFallback.Parent = panel
+local bfc = Instance.new("UICorner"); bfc.CornerRadius = UDim.new(0, 16); bfc.Parent = bgFallback
+
 local bgImg = Instance.new("ImageLabel")
 bgImg.Size = UDim2.new(1, 0, 1, 0)
 bgImg.BackgroundTransparency = 1
 bgImg.Image = CFG.BG_URL
 bgImg.ScaleType = Enum.ScaleType.Crop
-bgImg.ImageTransparency = 0.35
-bgImg.ZIndex = 51
+bgImg.ImageTransparency = 0.3
+bgImg.ZIndex = 52
 bgImg.Parent = panel
 local bgc = Instance.new("UICorner"); bgc.CornerRadius = UDim.new(0, 16); bgc.Parent = bgImg
--- fallback gradient jika gambar gagal
-local bgFallback = Instance.new("Frame")
-bgFallback.Size = UDim2.new(1, 0, 1, 0)
-bgFallback.BackgroundColor3 = Color3.fromRGB(30, 15, 25)
-bgFallback.BackgroundTransparency = 0.2
-bgFallback.BorderSizePixel = 0
-bgFallback.ZIndex = 50
-bgFallback.Parent = panel
-local bfc = Instance.new("UICorner"); bfc.CornerRadius = UDim.new(0, 16); bfc.Parent = bgFallback
 
--- Top bar (header)
 local header = Instance.new("Frame")
 header.Size = UDim2.new(1, 0, 0, 44)
 header.BackgroundColor3 = DARK2
@@ -1340,132 +1209,90 @@ header.Parent = panel
 local hc = Instance.new("UICorner"); hc.CornerRadius = UDim.new(0, 16); hc.Parent = header
 
 local logo = Instance.new("TextLabel")
-logo.Size = UDim2.new(0, 32, 0, 32)
-logo.Position = UDim2.new(0, 8, 0, 6)
-logo.BackgroundTransparency = 1
-logo.Text = "C"; logo.TextColor3 = PINK
+logo.Size = UDim2.new(0, 32, 0, 32); logo.Position = UDim2.new(0, 8, 0, 6)
+logo.BackgroundTransparency = 1; logo.Text = "C"; logo.TextColor3 = PINK
 logo.TextSize = 22; logo.Font = Enum.Font.GothamBlack
 logo.ZIndex = 56; logo.Parent = header
 
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(0, 140, 0, 18)
-title.Position = UDim2.new(0, 44, 0, 6)
-title.BackgroundTransparency = 1
-title.Text = "cenchTools"; title.TextColor3 = WHITE
+title.Size = UDim2.new(0, 140, 0, 18); title.Position = UDim2.new(0, 44, 0, 6)
+title.BackgroundTransparency = 1; title.Text = "cenchTools"; title.TextColor3 = WHITE
 title.Font = Enum.Font.GothamBold; title.TextSize = 14
 title.TextXAlignment = Enum.TextXAlignment.Left
 title.ZIndex = 56; title.Parent = header
 
 local ver = Instance.new("TextLabel")
-ver.Size = UDim2.new(0, 100, 0, 12)
-ver.Position = UDim2.new(0, 44, 0, 24)
-ver.BackgroundTransparency = 1
-ver.Text = "v11.0 | Sakura"; ver.TextColor3 = GRAY
+ver.Size = UDim2.new(0, 100, 0, 12); ver.Position = UDim2.new(0, 44, 0, 24)
+ver.BackgroundTransparency = 1; ver.Text = "v11.0 | Sakura"; ver.TextColor3 = GRAY
 ver.Font = Enum.Font.Gotham; ver.TextSize = 9
 ver.TextXAlignment = Enum.TextXAlignment.Left
 ver.ZIndex = 56; ver.Parent = header
 
--- Search bar
 local searchBox = Instance.new("TextBox")
-searchBox.Size = UDim2.new(0, 180, 0, 28)
-searchBox.Position = UDim2.new(0, 150, 0, 8)
-searchBox.BackgroundColor3 = DARK3
-searchBox.BackgroundTransparency = 0.1
-searchBox.TextColor3 = WHITE
-searchBox.PlaceholderText = "Search modules..."
-searchBox.PlaceholderColor3 = GRAY
-searchBox.Font = Enum.Font.Gotham
-searchBox.TextSize = 11
-searchBox.Text = ""
-searchBox.ZIndex = 56
-searchBox.Active = true
-searchBox.Parent = header
+searchBox.Size = UDim2.new(0, 180, 0, 28); searchBox.Position = UDim2.new(0, 150, 0, 8)
+searchBox.BackgroundColor3 = DARK3; searchBox.BackgroundTransparency = 0.1
+searchBox.TextColor3 = WHITE; searchBox.PlaceholderText = "Search modules..."
+searchBox.PlaceholderColor3 = GRAY; searchBox.Font = Enum.Font.Gotham; searchBox.TextSize = 11
+searchBox.Text = ""; searchBox.ZIndex = 56; searchBox.Active = true; searchBox.Parent = header
 local sbc = Instance.new("UICorner"); sbc.CornerRadius = UDim.new(0, 8); sbc.Parent = searchBox
 
--- Window controls
 local minBtn = Instance.new("TextButton")
-minBtn.Size = UDim2.new(0, 24, 0, 24)
-minBtn.Position = UDim2.new(1, -58, 0.5, -12)
-minBtn.BackgroundColor3 = DARK3
-minBtn.TextColor3 = WHITE; minBtn.Text = "-"
+minBtn.Size = UDim2.new(0, 24, 0, 24); minBtn.Position = UDim2.new(1, -58, 0.5, -12)
+minBtn.BackgroundColor3 = DARK3; minBtn.TextColor3 = WHITE; minBtn.Text = "-"
 minBtn.Font = Enum.Font.GothamBold; minBtn.TextSize = 14
-minBtn.BorderSizePixel = 0; minBtn.ZIndex = 56
-minBtn.Active = true; minBtn.AutoButtonColor = true
+minBtn.BorderSizePixel = 0; minBtn.ZIndex = 56; minBtn.Active = true; minBtn.AutoButtonColor = true
 minBtn.Parent = header
 local mnbc = Instance.new("UICorner"); mnbc.CornerRadius = UDim.new(0, 6); mnbc.Parent = minBtn
 minBtn.Activated:Connect(function() panel.Visible = false end)
 minBtn.MouseButton1Click:Connect(function() panel.Visible = false end)
 
 local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.new(0, 24, 0, 24)
-closeBtn.Position = UDim2.new(1, -30, 0.5, -12)
-closeBtn.BackgroundColor3 = PINK_D
-closeBtn.TextColor3 = WHITE; closeBtn.Text = "X"
+closeBtn.Size = UDim2.new(0, 24, 0, 24); closeBtn.Position = UDim2.new(1, -30, 0.5, -12)
+closeBtn.BackgroundColor3 = PINK_D; closeBtn.TextColor3 = WHITE; closeBtn.Text = "X"
 closeBtn.Font = Enum.Font.GothamBold; closeBtn.TextSize = 11
-closeBtn.BorderSizePixel = 0; closeBtn.ZIndex = 56
-closeBtn.Active = true; closeBtn.AutoButtonColor = true
+closeBtn.BorderSizePixel = 0; closeBtn.ZIndex = 56; closeBtn.Active = true; closeBtn.AutoButtonColor = true
 closeBtn.Parent = header
 local cbc = Instance.new("UICorner"); cbc.CornerRadius = UDim.new(0, 6); cbc.Parent = closeBtn
 closeBtn.Activated:Connect(function() panel.Visible = false end)
 closeBtn.MouseButton1Click:Connect(function() panel.Visible = false end)
 
--- Resize handle
 local resizeHandle = Instance.new("Frame")
-resizeHandle.Size = UDim2.new(0, 16, 0, 16)
-resizeHandle.Position = UDim2.new(1, -16, 1, -16)
-resizeHandle.BackgroundColor3 = PINK
-resizeHandle.BackgroundTransparency = 0.4
-resizeHandle.BorderSizePixel = 0
-resizeHandle.ZIndex = 60
-resizeHandle.Active = true
-resizeHandle.Parent = panel
+resizeHandle.Size = UDim2.new(0, 16, 0, 16); resizeHandle.Position = UDim2.new(1, -16, 1, -16)
+resizeHandle.BackgroundColor3 = PINK; resizeHandle.BackgroundTransparency = 0.4
+resizeHandle.BorderSizePixel = 0; resizeHandle.ZIndex = 60
+resizeHandle.Active = true; resizeHandle.Parent = panel
 local rhc = Instance.new("UICorner"); rhc.CornerRadius = UDim.new(0, 4); rhc.Parent = resizeHandle
 
--- Sidebar kategori
 local sidebar = Instance.new("Frame")
-sidebar.Size = UDim2.new(0, 130, 1, -44)
-sidebar.Position = UDim2.new(0, 0, 0, 44)
-sidebar.BackgroundColor3 = DARK2
-sidebar.BackgroundTransparency = 0.2
-sidebar.BorderSizePixel = 0
-sidebar.ZIndex = 55
-sidebar.Parent = panel
+sidebar.Size = UDim2.new(0, 130, 1, -44); sidebar.Position = UDim2.new(0, 0, 0, 44)
+sidebar.BackgroundColor3 = DARK2; sidebar.BackgroundTransparency = 0.2
+sidebar.BorderSizePixel = 0; sidebar.ZIndex = 55; sidebar.Parent = panel
 
 local categories = {
-    { id = "quick",   icon = "#", name = "All Modules", count = 9 },
-    { id = "teleport", icon = "T", name = "Teleports", count = 3 },
-    { id = "visual",  icon = "V", name = "Visuals", count = 5 },
-    { id = "killer",  icon = "K", name = "Killer", count = 4 },
-    { id = "survival", icon = "S", name = "Survival", count = 4 },
-    { id = "aim",     icon = "A", name = "Aim", count = 2 },
-    { id = "universal", icon = "U", name = "Universal", count = 6 },
+    { id = "quick", icon = "#", name = "All Modules" },
+    { id = "teleport", icon = "T", name = "Teleports" },
+    { id = "visual", icon = "V", name = "Visuals" },
+    { id = "killer", icon = "K", name = "Killer" },
+    { id = "survival", icon = "S", name = "Survival" },
+    { id = "aim", icon = "A", name = "Aim" },
+    { id = "universal", icon = "U", name = "Universal" },
 }
 local catButtons = {}
 local contentHolder = Instance.new("Frame")
-contentHolder.Size = UDim2.new(1, -134, 1, -48)
-contentHolder.Position = UDim2.new(0, 132, 0, 46)
-contentHolder.BackgroundTransparency = 1
-contentHolder.ZIndex = 56
-contentHolder.Parent = panel
+contentHolder.Size = UDim2.new(1, -134, 1, -48); contentHolder.Position = UDim2.new(0, 132, 0, 46)
+contentHolder.BackgroundTransparency = 1; contentHolder.ZIndex = 56; contentHolder.Parent = panel
 
 local catScroll = Instance.new("ScrollingFrame")
-catScroll.Size = UDim2.new(1, -4, 1, -4)
-catScroll.Position = UDim2.new(0, 2, 0, 2)
-catScroll.BackgroundTransparency = 1
-catScroll.BorderSizePixel = 0
-catScroll.ScrollBarThickness = 0
-catScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-catScroll.ZIndex = 56
-catScroll.Parent = sidebar
+catScroll.Size = UDim2.new(1, -4, 1, -4); catScroll.Position = UDim2.new(0, 2, 0, 2)
+catScroll.BackgroundTransparency = 1; catScroll.BorderSizePixel = 0
+catScroll.ScrollBarThickness = 0; catScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+catScroll.ZIndex = 56; catScroll.Parent = sidebar
 
 local pages = {}
 for _, cat in ipairs(categories) do
     local f = Instance.new("Frame")
-    f.Size = UDim2.new(1, 0, 1, 0)
-    f.BackgroundTransparency = 1
-    f.Visible = false
-    f.ZIndex = 57
-    f.Parent = contentHolder
+    f.Size = UDim2.new(1, 0, 1, 0); f.BackgroundTransparency = 1
+    f.Visible = false; f.ZIndex = 57; f.Parent = contentHolder
     pages[cat.id] = f
 end
 
@@ -1479,18 +1306,12 @@ end
 
 for i, cat in ipairs(categories) do
     local b = Instance.new("TextButton")
-    b.Size = UDim2.new(1, -4, 0, 32)
-    b.Position = UDim2.new(0, 2, 0, 4 + (i-1)*36)
-    b.BackgroundColor3 = DARK3
-    b.TextColor3 = GRAY
+    b.Size = UDim2.new(1, -4, 0, 32); b.Position = UDim2.new(0, 2, 0, 4 + (i-1)*36)
+    b.BackgroundColor3 = DARK3; b.TextColor3 = GRAY
     b.Text = "  " .. cat.icon .. "  " .. cat.name
-    b.Font = Enum.Font.GothamBold
-    b.TextSize = 10
+    b.Font = Enum.Font.GothamBold; b.TextSize = 10
     b.TextXAlignment = Enum.TextXAlignment.Left
-    b.BorderSizePixel = 0
-    b.ZIndex = 57
-    b.Active = true
-    b.AutoButtonColor = true
+    b.BorderSizePixel = 0; b.ZIndex = 57; b.Active = true; b.AutoButtonColor = true
     b.Parent = catScroll
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = b
     b.Activated:Connect(function() selectCategory(cat.id) end)
@@ -1498,63 +1319,39 @@ for i, cat in ipairs(categories) do
     catButtons[cat.id] = b
 end
 
--- Helper: grid card module
-local function makeModule(parent, title, desc, yPos, xPos, callback, toggleState)
+local function makeModule(parent, titleText, desc, yPos, xPos, callback, toggleState)
     local card = Instance.new("Frame")
-    card.Size = UDim2.new(0, 190, 0, 56)
-    card.Position = UDim2.new(0, xPos, 0, yPos)
-    card.BackgroundColor3 = DARK2
-    card.BackgroundTransparency = 0.15
-    card.BorderSizePixel = 0
-    card.ZIndex = 58
-    card.Parent = parent
+    card.Size = UDim2.new(0, 190, 0, 56); card.Position = UDim2.new(0, xPos, 0, yPos)
+    card.BackgroundColor3 = DARK2; card.BackgroundTransparency = 0.15
+    card.BorderSizePixel = 0; card.ZIndex = 58; card.Active = true; card.Parent = parent
     local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 10); rc.Parent = card
     local st = Instance.new("UIStroke"); st.Color = PINK; st.Thickness = 0.5; st.Transparency = 0.7; st.Parent = card
 
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -50, 0, 16)
-    lbl.Position = UDim2.new(0, 10, 0, 6)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = title
-    lbl.TextColor3 = WHITE
-    lbl.Font = Enum.Font.GothamBold
-    lbl.TextSize = 11
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.ZIndex = 59
-    lbl.Parent = card
+    lbl.Size = UDim2.new(1, -50, 0, 16); lbl.Position = UDim2.new(0, 10, 0, 6)
+    lbl.BackgroundTransparency = 1; lbl.Text = titleText
+    lbl.TextColor3 = WHITE; lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 11
+    lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.ZIndex = 59; lbl.Parent = card
 
     local descLbl = Instance.new("TextLabel")
-    descLbl.Size = UDim2.new(1, -20, 0, 24)
-    descLbl.Position = UDim2.new(0, 10, 0, 24)
-    descLbl.BackgroundTransparency = 1
-    descLbl.Text = desc
-    descLbl.TextColor3 = GRAY
-    descLbl.Font = Enum.Font.Gotham
-    descLbl.TextSize = 8
-    descLbl.TextXAlignment = Enum.TextXAlignment.Left
-    descLbl.TextWrapped = true
-    descLbl.ZIndex = 59
-    descLbl.Parent = card
+    descLbl.Size = UDim2.new(1, -20, 0, 24); descLbl.Position = UDim2.new(0, 10, 0, 24)
+    descLbl.BackgroundTransparency = 1; descLbl.Text = desc
+    descLbl.TextColor3 = GRAY; descLbl.Font = Enum.Font.Gotham; descLbl.TextSize = 8
+    descLbl.TextXAlignment = Enum.TextXAlignment.Left; descLbl.TextWrapped = true
+    descLbl.ZIndex = 59; descLbl.Parent = card
 
     local sw = Instance.new("TextButton")
-    sw.Size = UDim2.new(0, 32, 0, 16)
-    sw.Position = UDim2.new(1, -42, 0, 8)
+    sw.Size = UDim2.new(0, 32, 0, 16); sw.Position = UDim2.new(1, -42, 0, 8)
     sw.BackgroundColor3 = toggleState and PINK or DARK3
-    sw.Text = ""
-    sw.AutoButtonColor = false
-    sw.BorderSizePixel = 0
-    sw.ZIndex = 59
-    sw.Active = true
-    sw.Parent = card
+    sw.Text = ""; sw.AutoButtonColor = false; sw.BorderSizePixel = 0
+    sw.ZIndex = 59; sw.Active = true; sw.Parent = card
     local swc = Instance.new("UICorner"); swc.CornerRadius = UDim.new(1, 0); swc.Parent = sw
 
     local knob = Instance.new("Frame")
     knob.Size = UDim2.new(0, 12, 0, 12)
     knob.Position = toggleState and UDim2.new(1, -14, 0.5, -6) or UDim2.new(0, 2, 0.5, -6)
-    knob.BackgroundColor3 = WHITE
-    knob.BorderSizePixel = 0
-    knob.ZIndex = 60
-    knob.Parent = sw
+    knob.BackgroundColor3 = WHITE; knob.BorderSizePixel = 0
+    knob.ZIndex = 60; knob.Parent = sw
     local kc = Instance.new("UICorner"); kc.CornerRadius = UDim.new(1, 0); kc.Parent = knob
 
     local on = toggleState or false
@@ -1571,98 +1368,61 @@ local function makeModule(parent, title, desc, yPos, xPos, callback, toggleState
     return card
 end
 
--- ===== PAGE: QUICK (All Modules) =====
+-- QUICK page
 local pQuick = pages.quick
 local quickScroll = Instance.new("ScrollingFrame")
-quickScroll.Size = UDim2.new(1, 0, 1, 0)
-quickScroll.BackgroundTransparency = 1
-quickScroll.BorderSizePixel = 0
-quickScroll.ScrollBarThickness = 4
-quickScroll.ScrollBarImageColor3 = PINK
-quickScroll.CanvasSize = UDim2.new(0, 0, 0, 400)
-quickScroll.ZIndex = 58
-quickScroll.Parent = pQuick
+quickScroll.Size = UDim2.new(1, 0, 1, 0); quickScroll.BackgroundTransparency = 1
+quickScroll.BorderSizePixel = 0; quickScroll.ScrollBarThickness = 4
+quickScroll.ScrollBarImageColor3 = PINK; quickScroll.CanvasSize = UDim2.new(0, 0, 0, 400)
+quickScroll.ZIndex = 58; quickScroll.Parent = pQuick
 
-makeModule(quickScroll, "Auto Respawn", "Respawn ke CP tertinggi saat jatuh", 4, 0, function(v)
-    state.autoRespawn = v
-end, true)
-makeModule(quickScroll, "AutoWalk AI", "Jalan otomatis ikut jalur rekaman", 4, 200, function(v)
-    if v then startAutoWalkDefault() else stopAutoWalkDefault() end
-end, false)
-makeModule(quickScroll, "ESP Players", "Highlight semua player + garis", 66, 0, function(v)
-    state.espOn = v; refreshESP()
-end, false)
-makeModule(quickScroll, "Free Fly", "Terbang analog camera-relative", 66, 200, function(v)
-    if v then startFly() else stopFly() end
-end, false)
-makeModule(quickScroll, "Kill Aura", "Damage + knockback player terdekat", 128, 0, function(v)
-    if v then startKillAura() else stopKillAura() end
-end, false)
-makeModule(quickScroll, "Auto CP", "Jalan ke CP sesuai urutan", 128, 200, function(v)
-    if v then startAutoCP() else stopAutoCP() end
-end, false)
-makeModule(quickScroll, "Anti-AFK", "Cegah kick idle", 190, 0, function(v)
-    state.antiAfk = v
-end, true)
-makeModule(quickScroll, "Long Jump", "Lompat lebih tinggi", 190, 200, function(v)
-    state.longjumpEnabled = v; applyLongJump()
-end, false)
+makeModule(quickScroll, "Auto Respawn", "Respawn ke CP tertinggi saat jatuh", 4, 0, function(v) state.autoRespawn = v end, true)
+makeModule(quickScroll, "AutoWalk AI", "Jalan otomatis ikut jalur rekaman", 4, 200, function(v) if v then startAutoWalkDefault() else stopAutoWalkDefault() end end, false)
+makeModule(quickScroll, "ESP Players", "Highlight semua player + garis", 66, 0, function(v) state.espOn = v; refreshESP() end, false)
+makeModule(quickScroll, "Free Fly", "Terbang analog camera-relative", 66, 200, function(v) if v then startFly() else stopFly() end end, false)
+makeModule(quickScroll, "Kill Aura", "Damage + knockback player terdekat", 128, 0, function(v) if v then startKillAura() else stopKillAura() end end, false)
+makeModule(quickScroll, "Auto CP", "Jalan ke CP sesuai urutan", 128, 200, function(v) if v then startAutoCP() else stopAutoCP() end end, false)
+makeModule(quickScroll, "Anti-AFK", "Cegah kick idle", 190, 0, function(v) state.antiAfk = v end, true)
+makeModule(quickScroll, "Long Jump", "Lompat lebih tinggi", 190, 200, function(v) state.longjumpEnabled = v; applyLongJump() end, false)
 
--- ===== PAGE: TELEPORT =====
+-- TELEPORT page
 local pTP = pages.teleport
 local tpScroll = Instance.new("ScrollingFrame")
-tpScroll.Size = UDim2.new(1, 0, 1, 0)
-tpScroll.BackgroundTransparency = 1
-tpScroll.BorderSizePixel = 0
-tpScroll.ScrollBarThickness = 4
-tpScroll.ScrollBarImageColor3 = PINK
-tpScroll.CanvasSize = UDim2.new(0, 0, 0, 400)
-tpScroll.ZIndex = 58
-tpScroll.Parent = pTP
+tpScroll.Size = UDim2.new(1, 0, 1, 0); tpScroll.BackgroundTransparency = 1
+tpScroll.BorderSizePixel = 0; tpScroll.ScrollBarThickness = 4
+tpScroll.ScrollBarImageColor3 = PINK; tpScroll.CanvasSize = UDim2.new(0, 0, 0, 300)
+tpScroll.ZIndex = 58; tpScroll.Parent = pTP
 
 local tpInput = Instance.new("TextBox")
-tpInput.Size = UDim2.new(0, 250, 0, 26)
-tpInput.Position = UDim2.new(0, 0, 0, 8)
-tpInput.BackgroundColor3 = DARK3
-tpInput.TextColor3 = WHITE
-tpInput.PlaceholderText = "Nama player..."
-tpInput.PlaceholderColor3 = GRAY
+tpInput.Size = UDim2.new(0, 250, 0, 26); tpInput.Position = UDim2.new(0, 0, 0, 8)
+tpInput.BackgroundColor3 = DARK3; tpInput.TextColor3 = WHITE
+tpInput.PlaceholderText = "Nama player..."; tpInput.PlaceholderColor3 = GRAY
 tpInput.Font = Enum.Font.Gotham; tpInput.TextSize = 10
 tpInput.ZIndex = 59; tpInput.Parent = tpScroll
 local tic = Instance.new("UICorner"); tic.CornerRadius = UDim.new(0, 8); tic.Parent = tpInput
 
 local tpBtn = Instance.new("TextButton")
-tpBtn.Size = UDim2.new(0, 100, 0, 26)
-tpBtn.Position = UDim2.new(0, 258, 0, 8)
-tpBtn.BackgroundColor3 = PINK
-tpBtn.TextColor3 = WHITE; tpBtn.Text = "TELEPORT"
+tpBtn.Size = UDim2.new(0, 100, 0, 26); tpBtn.Position = UDim2.new(0, 258, 0, 8)
+tpBtn.BackgroundColor3 = PINK; tpBtn.TextColor3 = WHITE; tpBtn.Text = "TELEPORT"
 tpBtn.Font = Enum.Font.GothamBold; tpBtn.TextSize = 10
-tpBtn.BorderSizePixel = 0; tpBtn.ZIndex = 59
-tpBtn.Active = true; tpBtn.AutoButtonColor = true
+tpBtn.BorderSizePixel = 0; tpBtn.ZIndex = 59; tpBtn.Active = true; tpBtn.AutoButtonColor = true
 tpBtn.Parent = tpScroll
 local tbc = Instance.new("UICorner"); tbc.CornerRadius = UDim.new(0, 8); tbc.Parent = tpBtn
 tpBtn.Activated:Connect(function()
     if tpInput.Text ~= "" then
-        if teleportToPlayer(tpInput.Text) then notify("TP ke " .. tpInput.Text)
-        else notify("TP gagal") end
+        if teleportToPlayer(tpInput.Text) then notify("TP ke " .. tpInput.Text) else notify("TP gagal") end
     end
 end)
 tpBtn.MouseButton1Click:Connect(function()
     if tpInput.Text ~= "" then
-        if teleportToPlayer(tpInput.Text) then notify("TP ke " .. tpInput.Text)
-        else notify("TP gagal") end
+        if teleportToPlayer(tpInput.Text) then notify("TP ke " .. tpInput.Text) else notify("TP gagal") end
     end
 end)
 
--- Player list grid
 local pListFrame = Instance.new("Frame")
-pListFrame.Size = UDim2.new(1, -8, 0, 140)
-pListFrame.Position = UDim2.new(0, 0, 0, 44)
-pListFrame.BackgroundColor3 = DARK2
-pListFrame.BackgroundTransparency = 0.15
-pListFrame.BorderSizePixel = 0
-pListFrame.ZIndex = 58
-pListFrame.Parent = tpScroll
+pListFrame.Size = UDim2.new(1, -8, 0, 140); pListFrame.Position = UDim2.new(0, 0, 0, 44)
+pListFrame.BackgroundColor3 = DARK2; pListFrame.BackgroundTransparency = 0.15
+pListFrame.BorderSizePixel = 0; pListFrame.ZIndex = 58; pListFrame.Parent = tpScroll
 local plfc = Instance.new("UICorner"); plfc.CornerRadius = UDim.new(0, 10); plfc.Parent = pListFrame
 
 local plist = Instance.new("ScrollingFrame")
@@ -1684,30 +1444,24 @@ local function refreshPlayerList()
             local lbl = Instance.new("TextLabel")
             lbl.Size = UDim2.new(1, -90, 1, 0); lbl.Position = UDim2.new(0, 6, 0, 0)
             lbl.BackgroundTransparency = 1; lbl.Text = p.Name
-            lbl.TextColor3 = WHITE; lbl.Font = Enum.Font.Gotham
-            lbl.TextSize = 9; lbl.TextXAlignment = Enum.TextXAlignment.Left
+            lbl.TextColor3 = WHITE; lbl.Font = Enum.Font.Gotham; lbl.TextSize = 9
+            lbl.TextXAlignment = Enum.TextXAlignment.Left
             lbl.ZIndex = 61; lbl.Parent = row
 
             local tpB = Instance.new("TextButton")
             tpB.Size = UDim2.new(0, 38, 0, 18); tpB.Position = UDim2.new(1, -84, 0.5, -9)
             tpB.BackgroundColor3 = PINK; tpB.TextColor3 = WHITE; tpB.Text = "TP"
             tpB.Font = Enum.Font.GothamBold; tpB.TextSize = 8
-            tpB.BorderSizePixel = 0; tpB.ZIndex = 61; tpB.Active = true
-            tpB.Parent = row
+            tpB.BorderSizePixel = 0; tpB.ZIndex = 61; tpB.Active = true; tpB.Parent = row
             local tpb = Instance.new("UICorner"); tpb.CornerRadius = UDim.new(0, 4); tpb.Parent = tpB
-            tpB.Activated:Connect(function()
-                if teleportToPlayer(p.Name) then notify("TP ke " .. p.Name)
-            end)
-            tpB.MouseButton1Click:Connect(function()
-                if teleportToPlayer(p.Name) then notify("TP ke " .. p.Name)
-            end)
+            tpB.Activated:Connect(function() if teleportToPlayer(p.Name) then notify("TP ke " .. p.Name) end end)
+            tpB.MouseButton1Click:Connect(function() if teleportToPlayer(p.Name) then notify("TP ke " .. p.Name) end end)
 
             local flwB = Instance.new("TextButton")
             flwB.Size = UDim2.new(0, 38, 0, 18); flwB.Position = UDim2.new(1, -42, 0.5, -9)
             flwB.BackgroundColor3 = GREEN; flwB.TextColor3 = WHITE; flwB.Text = "FLW"
             flwB.Font = Enum.Font.GothamBold; flwB.TextSize = 8
-            flwB.BorderSizePixel = 0; flwB.ZIndex = 61; flwB.Active = true
-            flwB.Parent = row
+            flwB.BorderSizePixel = 0; flwB.ZIndex = 61; flwB.Active = true; flwB.Parent = row
             local flb = Instance.new("UICorner"); flb.CornerRadius = UDim.new(0, 4); flb.Parent = flwB
             flwB.Activated:Connect(function() startFollow(p.Name) end)
             flwB.MouseButton1Click:Connect(function() startFollow(p.Name) end)
@@ -1721,17 +1475,13 @@ Players.PlayerAdded:Connect(function() task.wait(0.5); refreshPlayerList() end)
 Players.PlayerRemoving:Connect(function() task.wait(0.2); refreshPlayerList() end)
 task.spawn(function() task.wait(1); refreshPlayerList() end)
 
--- ===== PAGE: VISUAL =====
+-- VISUAL page
 local pVis = pages.visual
 local visScroll = Instance.new("ScrollingFrame")
-visScroll.Size = UDim2.new(1, 0, 1, 0)
-visScroll.BackgroundTransparency = 1
-visScroll.BorderSizePixel = 0
-visScroll.ScrollBarThickness = 4
-visScroll.ScrollBarImageColor3 = PINK
-visScroll.CanvasSize = UDim2.new(0, 0, 0, 400)
-visScroll.ZIndex = 58
-visScroll.Parent = pVis
+visScroll.Size = UDim2.new(1, 0, 1, 0); visScroll.BackgroundTransparency = 1
+visScroll.BorderSizePixel = 0; visScroll.ScrollBarThickness = 4
+visScroll.ScrollBarImageColor3 = PINK; visScroll.CanvasSize = UDim2.new(0, 0, 0, 400)
+visScroll.ZIndex = 58; visScroll.Parent = pVis
 
 local themes = {"Sakura", "Senja", "Malam", "Pagi", "Siang", "Neon"}
 for i, th in ipairs(themes) do
@@ -1740,105 +1490,60 @@ for i, th in ipairs(themes) do
     end, false)
 end
 
--- ===== PAGE: KILLER =====
+-- KILLER page
 local pKiller = pages.killer
 local kilScroll = Instance.new("ScrollingFrame")
-kilScroll.Size = UDim2.new(1, 0, 1, 0)
-kilScroll.BackgroundTransparency = 1
-kilScroll.BorderSizePixel = 0
-kilScroll.ScrollBarThickness = 4
-kilScroll.ScrollBarImageColor3 = PINK
-kilScroll.CanvasSize = UDim2.new(0, 0, 0, 400)
-kilScroll.ZIndex = 58
-kilScroll.Parent = pKiller
+kilScroll.Size = UDim2.new(1, 0, 1, 0); kilScroll.BackgroundTransparency = 1
+kilScroll.BorderSizePixel = 0; kilScroll.ScrollBarThickness = 4
+kilScroll.ScrollBarImageColor3 = PINK; kilScroll.CanvasSize = UDim2.new(0, 0, 0, 400)
+kilScroll.ZIndex = 58; kilScroll.Parent = pKiller
 
-makeModule(kilScroll, "Kill Aura", "Damage + knockback jauh", 4, 0, function(v)
-    if v then startKillAura() else stopKillAura() end
-end, false)
-makeModule(kilScroll, "Auto Claim", "Ambil semua ClickDetector + Prompt", 4, 200, function(v)
-    if v then autoClaim() end
-end, false)
-makeModule(kilScroll, "Unlock Items", "Coba unlock semua objek unlockable", 66, 0, function(v)
-    if v then unlockItems() end
-end, false)
+makeModule(kilScroll, "Kill Aura", "Damage + knockback jauh", 4, 0, function(v) if v then startKillAura() else stopKillAura() end end, false)
+makeModule(kilScroll, "Auto Claim", "Ambil semua ClickDetector + Prompt", 4, 200, function(v) if v then autoClaim() end end, false)
+makeModule(kilScroll, "Unlock Items", "Unlock semua objek unlockable", 66, 0, function(v) if v then unlockItems() end end, false)
 
--- ===== PAGE: SURVIVAL =====
+-- SURVIVAL page
 local pSurv = pages.survival
 local survScroll = Instance.new("ScrollingFrame")
-survScroll.Size = UDim2.new(1, 0, 1, 0)
-survScroll.BackgroundTransparency = 1
-survScroll.BorderSizePixel = 0
-survScroll.ScrollBarThickness = 4
-survScroll.ScrollBarImageColor3 = PINK
-survScroll.CanvasSize = UDim2.new(0, 0, 0, 400)
-survScroll.ZIndex = 58
-survScroll.Parent = pSurv
+survScroll.Size = UDim2.new(1, 0, 1, 0); survScroll.BackgroundTransparency = 1
+survScroll.BorderSizePixel = 0; survScroll.ScrollBarThickness = 4
+survScroll.ScrollBarImageColor3 = PINK; survScroll.CanvasSize = UDim2.new(0, 0, 0, 400)
+survScroll.ZIndex = 58; survScroll.Parent = pSurv
 
-makeModule(survScroll, "Auto Respawn", "Respawn ke CP tertinggi", 4, 0, function(v)
-    state.autoRespawn = v
-end, true)
-makeModule(survScroll, "Respawn Highest CP", "Selalu ke CP tertinggi", 4, 200, function(v)
-    state.respawnToHighestCP = v
-end, true)
-makeModule(survScroll, "Auto CP", "Jalan ke CP berikutnya", 66, 0, function(v)
-    if v then startAutoCP() else stopAutoCP() end
-end, false)
+makeModule(survScroll, "Auto Respawn", "Respawn ke CP tertinggi", 4, 0, function(v) state.autoRespawn = v end, true)
+makeModule(survScroll, "Respawn Highest CP", "Selalu ke CP tertinggi", 4, 200, function(v) state.respawnToHighestCP = v end, true)
+makeModule(survScroll, "Auto CP", "Jalan ke CP berikutnya", 66, 0, function(v) if v then startAutoCP() else stopAutoCP() end end, false)
 
--- ===== PAGE: AIM =====
+-- AIM page
 local pAim = pages.aim
 local aimScroll = Instance.new("ScrollingFrame")
-aimScroll.Size = UDim2.new(1, 0, 1, 0)
-aimScroll.BackgroundTransparency = 1
-aimScroll.BorderSizePixel = 0
-aimScroll.ScrollBarThickness = 4
-aimScroll.ScrollBarImageColor3 = PINK
-aimScroll.CanvasSize = UDim2.new(0, 0, 0, 400)
-aimScroll.ZIndex = 58
-aimScroll.Parent = pAim
+aimScroll.Size = UDim2.new(1, 0, 1, 0); aimScroll.BackgroundTransparency = 1
+aimScroll.BorderSizePixel = 0; aimScroll.ScrollBarThickness = 4
+aimScroll.ScrollBarImageColor3 = PINK; aimScroll.CanvasSize = UDim2.new(0, 0, 0, 400)
+aimScroll.ZIndex = 58; aimScroll.Parent = pAim
 
-makeModule(aimScroll, "Kill Aura", "Damage terdekat", 4, 0, function(v)
-    if v then startKillAura() else stopKillAura() end
-end, false)
-makeModule(aimScroll, "ESP", "Highlight player", 4, 200, function(v)
-    state.espOn = v; refreshESP()
-end, false)
+makeModule(aimScroll, "Kill Aura", "Damage terdekat", 4, 0, function(v) if v then startKillAura() else stopKillAura() end end, false)
+makeModule(aimScroll, "ESP", "Highlight player", 4, 200, function(v) state.espOn = v; refreshESP() end, false)
 
--- ===== PAGE: UNIVERSAL =====
+-- UNIVERSAL page
 local pUni = pages.universal
 local uniScroll = Instance.new("ScrollingFrame")
-uniScroll.Size = UDim2.new(1, 0, 1, 0)
-uniScroll.BackgroundTransparency = 1
-uniScroll.BorderSizePixel = 0
-uniScroll.ScrollBarThickness = 4
-uniScroll.ScrollBarImageColor3 = PINK
-uniScroll.CanvasSize = UDim2.new(0, 0, 0, 500)
-uniScroll.ZIndex = 58
-uniScroll.Parent = pUni
+uniScroll.Size = UDim2.new(1, 0, 1, 0); uniScroll.BackgroundTransparency = 1
+uniScroll.BorderSizePixel = 0; uniScroll.ScrollBarThickness = 4
+uniScroll.ScrollBarImageColor3 = PINK; uniScroll.CanvasSize = UDim2.new(0, 0, 0, 500)
+uniScroll.ZIndex = 58; uniScroll.Parent = pUni
 
 makeModule(uniScroll, "Anti-AFK", "Cegah idle kick", 4, 0, function(v) state.antiAfk = v end, true)
-makeModule(uniScroll, "AutoWalk AI", "Jalan otomatis", 4, 200, function(v)
-    if v then startAutoWalkDefault() else stopAutoWalkDefault() end
-end, false)
-makeModule(uniScroll, "Free Fly", "Terbang", 66, 0, function(v)
-    if v then startFly() else stopFly() end
-end, false)
-makeModule(uniScroll, "Backup GitHub", "Ambil backup dari GitHub", 66, 200, function(v)
-    if v then fetchBackupFromGithub(false) end
-end, false)
-makeModule(uniScroll, "Pulihkan Clipboard", "Ambil dari clipboard", 128, 0, function(v)
-    if v then restoreData() end
-end, false)
+makeModule(uniScroll, "AutoWalk AI", "Jalan otomatis", 4, 200, function(v) if v then startAutoWalkDefault() else stopAutoWalkDefault() end end, false)
+makeModule(uniScroll, "Free Fly", "Terbang", 66, 0, function(v) if v then startFly() else stopFly() end end, false)
+makeModule(uniScroll, "Backup GitHub", "Ambil backup dari GitHub", 66, 200, function(v) if v then fetchBackupFromGithub(false) end end, false)
+makeModule(uniScroll, "Pulihkan Clipboard", "Ambil dari clipboard", 128, 0, function(v) if v then restoreData() end end, false)
 
--- ===== SLIDER PANELS =====
--- Speed slider
+-- SPEED SLIDER
 local speedPanel = Instance.new("Frame")
-speedPanel.Size = UDim2.new(0, 200, 0, 70)
-speedPanel.Position = UDim2.new(0, 140, 1, -80)
-speedPanel.BackgroundColor3 = DARK2
-speedPanel.BackgroundTransparency = 0.1
-speedPanel.BorderSizePixel = 0
-speedPanel.ZIndex = 57
-speedPanel.Parent = panel
+speedPanel.Size = UDim2.new(0, 200, 0, 70); speedPanel.Position = UDim2.new(0, 140, 1, -80)
+speedPanel.BackgroundColor3 = DARK2; speedPanel.BackgroundTransparency = 0.1
+speedPanel.BorderSizePixel = 0; speedPanel.ZIndex = 57; speedPanel.Parent = panel
 local spc = Instance.new("UICorner"); spc.CornerRadius = UDim.new(0, 10); spc.Parent = speedPanel
 
 local spLbl = Instance.new("TextLabel")
@@ -1854,13 +1559,13 @@ spSlider.Active = true; spSlider.Parent = speedPanel
 local spsC = Instance.new("UICorner"); spsC.CornerRadius = UDim.new(0, 8); spsC.Parent = spSlider
 
 local spFill = Instance.new("Frame")
-spFill.Size = UDim2.new(0, 30, 1, 0)
-spFill.BackgroundColor3 = PINK; spFill.BorderSizePixel = 0; spFill.ZIndex = 59; spFill.Parent = spSlider
+spFill.Size = UDim2.new(0, 30, 1, 0); spFill.BackgroundColor3 = PINK
+spFill.BorderSizePixel = 0; spFill.ZIndex = 59; spFill.Parent = spSlider
 local spfC = Instance.new("UICorner"); spfC.CornerRadius = UDim.new(0, 8); spfC.Parent = spFill
 
 local spKnob = Instance.new("Frame")
-spKnob.Size = UDim2.new(0, 14, 0, 16)
-spKnob.BackgroundColor3 = WHITE; spKnob.BorderSizePixel = 0; spKnob.ZIndex = 60; spKnob.Parent = spSlider
+spKnob.Size = UDim2.new(0, 14, 0, 16); spKnob.BackgroundColor3 = WHITE
+spKnob.BorderSizePixel = 0; spKnob.ZIndex = 60; spKnob.Parent = spSlider
 local spkC = Instance.new("UICorner"); spkC.CornerRadius = UDim.new(0, 8); spkC.Parent = spKnob
 
 local spDrag = false
@@ -1891,15 +1596,11 @@ UserInputService.InputEnded:Connect(function(inp)
     end
 end)
 
--- Long jump slider
+-- LONGJUMP SLIDER
 local ljPanel = Instance.new("Frame")
-ljPanel.Size = UDim2.new(0, 200, 0, 70)
-ljPanel.Position = UDim2.new(0, 350, 1, -80)
-ljPanel.BackgroundColor3 = DARK2
-ljPanel.BackgroundTransparency = 0.1
-ljPanel.BorderSizePixel = 0
-ljPanel.ZIndex = 57
-ljPanel.Parent = panel
+ljPanel.Size = UDim2.new(0, 200, 0, 70); ljPanel.Position = UDim2.new(0, 350, 1, -80)
+ljPanel.BackgroundColor3 = DARK2; ljPanel.BackgroundTransparency = 0.1
+ljPanel.BorderSizePixel = 0; ljPanel.ZIndex = 57; ljPanel.Parent = panel
 local ljc = Instance.new("UICorner"); ljc.CornerRadius = UDim.new(0, 10); ljc.Parent = ljPanel
 
 local ljLbl = Instance.new("TextLabel")
@@ -1915,13 +1616,13 @@ ljSlider.Active = true; ljSlider.Parent = ljPanel
 local ljsC = Instance.new("UICorner"); ljsC.CornerRadius = UDim.new(0, 8); ljsC.Parent = ljSlider
 
 local ljFill = Instance.new("Frame")
-ljFill.Size = UDim2.new(0, 30, 1, 0)
-ljFill.BackgroundColor3 = PINK; ljFill.BorderSizePixel = 0; ljFill.ZIndex = 59; ljFill.Parent = ljSlider
+ljFill.Size = UDim2.new(0, 30, 1, 0); ljFill.BackgroundColor3 = PINK
+ljFill.BorderSizePixel = 0; ljFill.ZIndex = 59; ljFill.Parent = ljSlider
 local ljfC = Instance.new("UICorner"); ljfC.CornerRadius = UDim.new(0, 8); ljfC.Parent = ljFill
 
 local ljKnob = Instance.new("Frame")
-ljKnob.Size = UDim2.new(0, 14, 0, 16)
-ljKnob.BackgroundColor3 = WHITE; ljKnob.BorderSizePixel = 0; ljKnob.ZIndex = 60; ljKnob.Parent = ljSlider
+ljKnob.Size = UDim2.new(0, 14, 0, 16); ljKnob.BackgroundColor3 = WHITE
+ljKnob.BorderSizePixel = 0; ljKnob.ZIndex = 60; ljKnob.Parent = ljSlider
 local ljkC = Instance.new("UICorner"); ljkC.CornerRadius = UDim.new(0, 8); ljkC.Parent = ljKnob
 
 local ljDrag = false
@@ -1952,8 +1653,7 @@ UserInputService.InputEnded:Connect(function(inp)
     end
 end)
 
--- ================== MUSIC PANEL ==================
--- Dynamic music bar
+-- DYNAMIC MUSIC BAR
 local dynBar = Instance.new("Frame")
 dynBar.Name = "CenchMusicBar"
 dynBar.Size = UDim2.new(0, 300, 0, 42)
@@ -1981,16 +1681,15 @@ local aic = Instance.new("UICorner"); aic.CornerRadius = UDim.new(0, 6); aic.Par
 local dynTitle = Instance.new("TextLabel")
 dynTitle.Size = UDim2.new(1, -90, 0, 16); dynTitle.Position = UDim2.new(0, 42, 0, 4)
 dynTitle.BackgroundTransparency = 1; dynTitle.Text = ""
-dynTitle.TextColor3 = WHITE; dynTitle.Font = Enum.Font.GothamBold
-dynTitle.TextSize = 10; dynTitle.TextXAlignment = Enum.TextXAlignment.Left
-dynTitle.TextTruncate = Enum.TextTruncate.AtEnd
+dynTitle.TextColor3 = WHITE; dynTitle.Font = Enum.Font.GothamBold; dynTitle.TextSize = 10
+dynTitle.TextXAlignment = Enum.TextXAlignment.Left; dynTitle.TextTruncate = Enum.TextTruncate.AtEnd
 dynTitle.ZIndex = 302; dynTitle.Parent = dynBar
 
 local dynSub = Instance.new("TextLabel")
 dynSub.Size = UDim2.new(1, -90, 0, 12); dynSub.Position = UDim2.new(0, 42, 0, 22)
 dynSub.BackgroundTransparency = 1; dynSub.Text = "Now Playing"
-dynSub.TextColor3 = GRAY; dynSub.Font = Enum.Font.Gotham
-dynSub.TextSize = 8; dynSub.TextXAlignment = Enum.TextXAlignment.Left
+dynSub.TextColor3 = GRAY; dynSub.Font = Enum.Font.Gotham; dynSub.TextSize = 8
+dynSub.TextXAlignment = Enum.TextXAlignment.Left
 dynSub.ZIndex = 302; dynSub.Parent = dynBar
 
 local dynProg = Instance.new("Frame")
@@ -2000,10 +1699,9 @@ dynProg.ZIndex = 303; dynProg.Parent = dynBar
 
 local dynClose = Instance.new("TextButton")
 dynClose.Size = UDim2.new(0, 20, 0, 20); dynClose.Position = UDim2.new(1, -24, 0.5, -10)
-dynClose.BackgroundColor3 = PINK_D; dynClose.TextColor3 = WHITE
-dynClose.Text = "X"; dynClose.Font = Enum.Font.GothamBold
-dynClose.TextSize = 10; dynClose.BorderSizePixel = 0
-dynClose.ZIndex = 304; dynClose.Active = true; dynClose.AutoButtonColor = true
+dynClose.BackgroundColor3 = PINK_D; dynClose.TextColor3 = WHITE; dynClose.Text = "X"
+dynClose.Font = Enum.Font.GothamBold; dynClose.TextSize = 10
+dynClose.BorderSizePixel = 0; dynClose.ZIndex = 304; dynClose.Active = true; dynClose.AutoButtonColor = true
 dynClose.Parent = dynBar
 local dcc = Instance.new("UICorner"); dcc.CornerRadius = UDim.new(1, 0); dcc.Parent = dynClose
 dynClose.Activated:Connect(function() stopMusic(); dynBar.Visible = false end)
@@ -2034,7 +1732,7 @@ task.spawn(function()
     end
 end)
 
--- ================== INIT ==================
+-- INIT
 selectCategory("quick")
 refreshESP()
 refreshPlayerList()
@@ -2082,7 +1780,6 @@ UserInputService.InputEnded:Connect(function(inp)
     end
 end)
 
--- toggle panel via vBtn
 vBtn.Activated:Connect(function()
     state.menuOpen = not state.menuOpen
     panel.Visible = state.menuOpen
