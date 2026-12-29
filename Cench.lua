@@ -1,5 +1,4 @@
--- Cench Tools v26 | Neo-Brutalism | satu file, client-side (Delta / Codex)
-
+-- Cench Tools v27 |
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -18,11 +17,12 @@ local CFG = {
     TP_COOLDOWN = 0.8, JITTER = 0.06, AUTO_RESPAWN_DELAY = 0.05,
     MUSIC_API_BASE = "https://api.nexadev.my.id/api/ytplay",
     MUSIC_API_KEY = "RS-P5IZ8$cR", MAX_CP = 20,
-    PANEL_W = 460, PANEL_H = 450,
+    PANEL_W = 560, PANEL_H = 360,
     BG_URL = REPO .. "sakura.png", BG_FALLBACK_URL = REPO .. "bg.png",
     BACKUP_URL = REPO .. "backup.json",
     LONGJUMP_BASE = 50, LONGJUMP_MAX = 200,
     SPAMJUMP_BONUS = 15, SPAMJUMP_MAX = 350,
+    CP_RADIUS = 8, DROP_FALL = 60,
     FLY_SPEED = 60, FALL_Y = -50,
 }
 
@@ -43,6 +43,7 @@ local state = {
     fishLocation = nil, fishEnabled = false, fishThread = nil,
     musicResults = {}, musicPlaying = false, musicSound = nil, musicLoading = false,
     musicVolume = 4, musicLoop = false,
+    visited = {}, btnSize = 56, btnHidden = false,
     playerFalls = {},
     stats = { startTime = os.clock(), totalRecorded = 0, totalAutoWalk = 0, totalCP = 0,
         totalMusicPlayed = 0, totalKills = 0, totalFish = 0, totalSold = 0, totalDropkicks = 0 },
@@ -126,6 +127,67 @@ local function findList(node, depth)
     return nil
 end
 
+local function findThumb(node, depth)
+    if type(node) ~= "table" or depth > 5 then return nil end
+    for k, v in pairs(node) do
+        if type(v) == "string" and v:match("^https?://") then
+            local key, l = tostring(k):lower(), v:lower()
+            if key:find("thumb") or key:find("image") or key:find("cover") or l:find("ytimg") then return v end
+        elseif type(v) == "table" then
+            local t = findThumb(v, depth + 1)
+            if t then return t end
+        end
+    end
+    return nil
+end
+
+local function hashName(text)
+    local h = 5381
+    for i = 1, #text do h = (h * 33 + text:byte(i)) % 2147483647 end
+    return tostring(h)
+end
+
+local function firstMissed(cps, visited, max)
+    for i = 1, max do
+        if cps[i] and not visited[i] then return i end
+    end
+    return nil
+end
+
+-- Perekam anti jatuh: bagian setelah titik aman terakhir dibuang kalau jatuh
+local function recStep(rec, s, useCP)
+    if s.fell then
+        if rec.paused then return "paused" end
+        for i = #rec.frames, rec.commit + 1, -1 do rec.frames[i] = nil end
+        rec.paused = true; rec.stable = 0
+        rec.t = rec.commit > 0 and rec.frames[rec.commit].time or 0
+        return "rollback"
+    end
+    local f = s.frame
+    if rec.paused then
+        local ref = rec.frames[rec.commit] or rec.origin
+        if ref and (f.x - ref.x) ^ 2 + (f.y - ref.y) ^ 2 + (f.z - ref.z) ^ 2 > 100 then return "paused" end
+        rec.paused = false
+    end
+    rec.origin = rec.origin or f
+    if #rec.frames > 0 then rec.t = rec.t + s.dt end
+    f.time = rec.t
+    table.insert(rec.frames, f)
+    if useCP then
+        if s.cp and s.cp > rec.cp then
+            rec.cp = s.cp; rec.commit = #rec.frames
+            return "commit"
+        end
+    else
+        rec.stable = math.abs(s.vy) < 2 and rec.stable + s.dt or 0
+        if rec.stable >= 0.6 then
+            rec.commit = #rec.frames
+            return "commit"
+        end
+    end
+    return "record"
+end
+
 local function parseTracks(decoded)
     local tracks = {}
     if type(decoded) ~= "table" then return tracks end
@@ -137,7 +199,7 @@ local function parseTracks(decoded)
             if #urls > 0 then
                 local list = {}
                 for _, u in ipairs(urls) do table.insert(list, u.url) end
-                table.insert(tracks, { title = findTitle(node, 0) or "Unknown", urls = list })
+                table.insert(tracks, { title = findTitle(node, 0) or "Unknown", urls = list, thumb = findThumb(node, 0) })
             end
         end
     end
@@ -192,15 +254,20 @@ end
 -- ============================================================
 -- GUI PALING ATAS
 -- ============================================================
-local YEL = Color3.fromRGB(255, 215, 60)
-local PINK = Color3.fromRGB(255, 140, 180)
-local CYAN = Color3.fromRGB(90, 220, 220)
-local RED = Color3.fromRGB(230, 50, 60)
-local BLACK = Color3.fromRGB(10, 10, 10)
-local WHITE = Color3.fromRGB(255, 255, 255)
-local CREAM = Color3.fromRGB(250, 240, 215)
-local ORANGE = Color3.fromRGB(255, 130, 50)
-local GREEN = Color3.fromRGB(150, 225, 90)
+local YEL = Color3.fromRGB(124, 98, 240)
+local PINK = Color3.fromRGB(98, 80, 196)
+local CYAN = Color3.fromRGB(44, 44, 60)
+local RED = Color3.fromRGB(200, 62, 80)
+local BLACK = Color3.fromRGB(46, 46, 62)
+local WHITE = Color3.fromRGB(23, 23, 31)
+local CREAM = Color3.fromRGB(14, 14, 19)
+local ORANGE = Color3.fromRGB(58, 48, 104)
+local GREEN = Color3.fromRGB(52, 150, 105)
+local TEXT = Color3.fromRGB(236, 236, 244)
+local SUB = Color3.fromRGB(145, 145, 166)
+
+local dirty = false
+local function markDirty() dirty = true end
 
 local guiParent = (gethui and gethui()) or player:WaitForChild("PlayerGui")
 local function screenGui(name, order)
@@ -222,18 +289,23 @@ local function make(class, props, parent)
     o.Parent = parent
     return o
 end
-local function border(obj, thick)
-    make("UIStroke", { Color = BLACK, Thickness = thick or 3,
-        ApplyStrokeMode = Enum.ApplyStrokeMode.Border, LineJoinMode = Enum.LineJoinMode.Miter }, obj)
+local function round(obj, r)
+    local c = obj:FindFirstChildOfClass("UICorner") or Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, r or 9); c.Parent = obj
+    return c
+end
+local function border(obj)
+    round(obj)
+    make("UIStroke", { Color = BLACK, Thickness = 1, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, obj)
 end
 local function label(parent, props)
-    local base = { BackgroundTransparency = 1, TextColor3 = BLACK, Font = Enum.Font.GothamBold,
+    local base = { BackgroundTransparency = 1, TextColor3 = TEXT, Font = Enum.Font.GothamBold,
         TextSize = 11, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true }
     for k, v in pairs(props) do base[k] = v end
     return make("TextLabel", base, parent)
 end
 local function button(parent, text, color, cb, props)
-    local base = { BackgroundColor3 = color, Text = text, TextColor3 = (color == RED) and WHITE or BLACK,
+    local base = { BackgroundColor3 = color, Text = text, TextColor3 = TEXT,
         Font = Enum.Font.GothamBlack, TextSize = 11, Active = true, AutoButtonColor = true }
     for k, v in pairs(props or {}) do base[k] = v end
     local b = make("TextButton", base, parent)
@@ -247,7 +319,7 @@ local function notify(text)
         local old = notifyGui:FindFirstChild("Toast")
         if old then old:Destroy() end
         local f = make("Frame", { Name = "Toast", Size = UDim2.new(0, 320, 0, 44),
-            Position = UDim2.new(0.5, -160, 0, 16), BackgroundColor3 = YEL, Active = false }, notifyGui)
+            Position = UDim2.new(0.5, -160, 0, 52), BackgroundColor3 = WHITE, Active = false }, notifyGui)
         border(f, 4)
         label(f, { Size = UDim2.new(1, -20, 1, 0), Position = UDim2.new(0, 10, 0, 0),
             Text = "◆ " .. text, Font = Enum.Font.GothamBlack, TextSize = 12 })
@@ -256,26 +328,38 @@ local function notify(text)
 end
 
 local dragBtn = button(gui, "C", RED, nil, { Name = "CenchDragBtn", Size = UDim2.new(0, 64, 0, 64),
-    Position = UDim2.new(0, 18, 0, 110), TextSize = 28, TextColor3 = BLACK, ZIndex = 99999 })
-make("UICorner", { CornerRadius = UDim.new(1, 0) }, dragBtn)
+    Position = UDim2.new(0, 18, 0, 110), TextSize = 24, ZIndex = 99999 })
+dragBtn:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
+local function applyMenuButton()
+    dragBtn.Size = UDim2.new(0, state.btnSize, 0, state.btnSize)
+    dragBtn.TextSize = math.floor(state.btnSize * 0.4)
+    local t = state.btnHidden and 1 or 0
+    dragBtn.BackgroundTransparency = t; dragBtn.TextTransparency = t
+    dragBtn.AutoButtonColor = not state.btnHidden
+    dragBtn:FindFirstChildOfClass("UIStroke").Transparency = t
+end
 
 local panel = make("Frame", { Name = "MainPanel", Size = UDim2.new(0, CFG.PANEL_W, 0, CFG.PANEL_H),
     BackgroundColor3 = CREAM, Visible = false, Active = true, ZIndex = 90000 }, gui)
 border(panel, 4)
+round(panel, 14)
 local panelScale = make("UIScale", { Scale = 1 }, panel)
 
 local bgFallback = make("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = CREAM,
     Active = false, ZIndex = 0 }, panel)
 local bgImg = make("ImageLabel", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
-    ImageTransparency = 0.35, ScaleType = Enum.ScaleType.Crop, Active = false, ZIndex = 1 }, panel)
+    ImageTransparency = 0.88, ScaleType = Enum.ScaleType.Crop, Active = false, ZIndex = 1 }, panel)
+round(bgFallback, 14); round(bgImg, 14)
 
 local header = make("Frame", { Size = UDim2.new(1, -12, 0, 44), Position = UDim2.new(0, 6, 0, 6),
-    BackgroundColor3 = PINK, Active = true, ZIndex = 3 }, panel)
+    BackgroundColor3 = WHITE, Active = true, ZIndex = 3 }, panel)
 border(header)
-label(header, { Size = UDim2.new(1, -180, 0, 24), Position = UDim2.new(0, 10, 0, 3),
-    Text = "CENCH TOOLS v26", Font = Enum.Font.GothamBlack, TextSize = 17 })
-label(header, { Size = UDim2.new(1, -180, 0, 12), Position = UDim2.new(0, 10, 0, 28),
-    Text = "BOLD. PLAYFUL. PARKOUR HUB", TextSize = 8 })
+label(header, { Size = UDim2.new(0, 120, 1, 0), Position = UDim2.new(0, 10, 0, 0),
+    Text = "cenchhub v27", Font = Enum.Font.GothamBlack, TextSize = 14 })
+local searchBox = make("TextBox", { Size = UDim2.new(1, -286, 0, 28), Position = UDim2.new(0, 132, 0, 8),
+    BackgroundColor3 = CREAM, TextColor3 = TEXT, PlaceholderText = "Search features...", PlaceholderColor3 = SUB,
+    Text = "", Font = Enum.Font.GothamBold, TextSize = 11, ClearTextOnFocus = false }, header)
+border(searchBox)
 local scaleLbl = label(header, { Size = UDim2.new(0, 100, 0, 12), Position = UDim2.new(1, -144, 0, 4),
     Text = "Scale: 100%", TextSize = 9 })
 local scaleSlider = make("TextButton", { Size = UDim2.new(0, 100, 0, 18), Position = UDim2.new(1, -144, 0, 20),
@@ -285,13 +369,13 @@ local scaleFill = make("Frame", { Size = UDim2.new(0.7, 0, 1, 0), BackgroundColo
 button(header, "X", RED, function() panel.Visible = false; state.menuOpen = false end,
     { Size = UDim2.new(0, 30, 0, 30), Position = UDim2.new(1, -36, 0, 7), TextSize = 14 })
 
-local sidebar = make("ScrollingFrame", { Size = UDim2.new(0, 98, 1, -68), Position = UDim2.new(0, 8, 0, 60),
+local sidebar = make("ScrollingFrame", { Size = UDim2.new(0, 112, 1, -68), Position = UDim2.new(0, 8, 0, 60),
     BackgroundTransparency = 1, ScrollBarThickness = 0, CanvasSize = UDim2.new(0, 0, 0, 0),
     AutomaticCanvasSize = Enum.AutomaticSize.Y, Active = true, ZIndex = 3 }, panel)
-make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, sidebar)
-make("UIPadding", { PaddingTop = UDim.new(0, 3), PaddingLeft = UDim.new(0, 3), PaddingRight = UDim.new(0, 5) }, sidebar)
+make("UIListLayout", { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder }, sidebar)
+make("UIPadding", { PaddingTop = UDim.new(0, 2), PaddingLeft = UDim.new(0, 2), PaddingRight = UDim.new(0, 4) }, sidebar)
 
-local contentHolder = make("Frame", { Size = UDim2.new(1, -124, 1, -68), Position = UDim2.new(0, 114, 0, 60),
+local contentHolder = make("Frame", { Size = UDim2.new(1, -134, 1, -68), Position = UDim2.new(0, 126, 0, 60),
     BackgroundTransparency = 1, ZIndex = 3 }, panel)
 
 local resizeHandle = make("TextButton", { Size = UDim2.new(0, 22, 0, 22), Position = UDim2.new(1, -20, 1, -20),
@@ -302,12 +386,16 @@ local pages, tabButtons = {}, {}
 local function selectTab(id)
     state.tab = id
     for k, p in pairs(pages) do p.Visible = (k == id) end
-    for k, b in pairs(tabButtons) do b.BackgroundColor3 = (k == id) and YEL or WHITE end
+    for k, b in pairs(tabButtons) do
+        b.BackgroundColor3 = (k == id) and ORANGE or WHITE
+        b.TextColor3 = (k == id) and TEXT or SUB
+    end
 end
 for i, name in ipairs({ "HOME", "SURVIVAL", "RECORD", "FISHING", "VISUAL", "UTILITY", "EXTRA" }) do
     local id = name:lower()
     tabButtons[id] = button(sidebar, name, WHITE, function() selectTab(id) end,
-        { Size = UDim2.new(1, 0, 0, 38), LayoutOrder = i, TextSize = 10 })
+        { Size = UDim2.new(1, 0, 0, 30), LayoutOrder = i, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left })
+    make("UIPadding", { PaddingLeft = UDim.new(0, 10) }, tabButtons[id])
     local page = make("ScrollingFrame", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
         ScrollBarThickness = 5, ScrollBarImageColor3 = BLACK, CanvasSize = UDim2.new(0, 0, 0, 0),
         AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollingDirection = Enum.ScrollingDirection.Y,
@@ -318,37 +406,70 @@ for i, name in ipairs({ "HOME", "SURVIVAL", "RECORD", "FISHING", "VISUAL", "UTIL
     pages[id] = page
 end
 
--- Komponen kartu (ada bayangan keras ala neo-brutalism)
+local function applySearch()
+    local q = searchBox.Text:lower()
+    local page = pages[state.tab]
+    if not page then return end
+    for _, item in ipairs(page:GetChildren()) do
+        if item:IsA("GuiObject") then
+            local hit = q == ""
+            if not hit then
+                for _, d in ipairs(item:GetDescendants()) do
+                    if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Text:lower():find(q, 1, true) then hit = true; break end
+                end
+            end
+            item.Visible = hit
+        end
+    end
+end
+searchBox:GetPropertyChangedSignal("Text"):Connect(applySearch)
+
+-- Komponen kartu
 local order = 0
 local function card(page, height, color)
     order = order + 1
     local wrap = make("Frame", { Size = UDim2.new(1, 0, 0, height + 4), BackgroundTransparency = 1,
         LayoutOrder = order }, page)
-    make("Frame", { Size = UDim2.new(1, 0, 0, height), Position = UDim2.new(0, 4, 0, 4),
-        BackgroundColor3 = BLACK, ZIndex = 1 }, wrap)
     local c = make("Frame", { Size = UDim2.new(1, 0, 0, height), BackgroundColor3 = color or WHITE, ZIndex = 2 }, wrap)
     border(c, 2)
     return c
 end
 local function section(page, text, color)
-    local c = card(page, 24, color or BLACK)
+    local c = card(page, 24, color and ORANGE or WHITE)
     label(c, { Size = UDim2.new(1, -16, 1, 0), Position = UDim2.new(0, 8, 0, 0), Text = text,
-        TextColor3 = color and BLACK or YEL, Font = Enum.Font.GothamBlack, TextSize = 12 })
+        TextColor3 = TEXT, Font = Enum.Font.GothamBlack, TextSize = 12 })
 end
 local function infoCard(page, text, height, color)
     local c = card(page, height, color)
     return label(c, { Size = UDim2.new(1, -16, 1, -10), Position = UDim2.new(0, 8, 0, 5), Text = text,
         TextYAlignment = Enum.TextYAlignment.Top, TextSize = 10 })
 end
+local halfRow = {}
 local function toggle(page, title, desc, initial, cb)
-    local c = card(page, 44, WHITE)
-    label(c, { Size = UDim2.new(1, -70, 0, 18), Position = UDim2.new(0, 8, 0, 4), Text = title,
-        Font = Enum.Font.GothamBlack })
-    label(c, { Size = UDim2.new(1, -70, 0, 20), Position = UDim2.new(0, 8, 0, 21), Text = desc, TextSize = 8 })
+    local row, x = halfRow[page], 0.5
+    if not row or row.order ~= order then
+        order = order + 1
+        row = { order = order, frame = make("Frame", { Size = UDim2.new(1, 0, 0, 66), BackgroundTransparency = 1,
+            LayoutOrder = order }, page) }
+        halfRow[page] = row; x = 0
+    else halfRow[page] = nil end
+    local c = make("Frame", { Size = UDim2.new(0.5, -4, 1, 0), Position = UDim2.new(x, x > 0 and 4 or 0, 0, 0),
+        BackgroundColor3 = WHITE }, row.frame)
+    border(c)
+    label(c, { Size = UDim2.new(1, -56, 0, 26), Position = UDim2.new(0, 9, 0, 4), Text = title,
+        Font = Enum.Font.GothamBlack, TextSize = 10 })
+    label(c, { Size = UDim2.new(1, -16, 0, 30), Position = UDim2.new(0, 9, 0, 32), Text = desc,
+        TextSize = 8, TextColor3 = SUB, TextYAlignment = Enum.TextYAlignment.Top })
     local on = initial
-    local sw = button(c, "", WHITE, nil, { Size = UDim2.new(0, 50, 0, 26), Position = UDim2.new(1, -58, 0.5, -13) })
-    local function paint() sw.BackgroundColor3 = on and GREEN or RED; sw.Text = on and "ON" or "OFF"
-        sw.TextColor3 = on and BLACK or WHITE end
+    local sw = make("TextButton", { Size = UDim2.new(0, 38, 0, 20), Position = UDim2.new(1, -46, 0, 7),
+        Text = "", AutoButtonColor = false, Active = true }, c)
+    round(sw, 10)
+    local knob = make("Frame", { Size = UDim2.new(0, 14, 0, 14), BackgroundColor3 = TEXT }, sw)
+    round(knob, 7)
+    local function paint()
+        sw.BackgroundColor3 = on and YEL or CYAN
+        knob.Position = UDim2.new(0, on and 21 or 3, 0, 3)
+    end
     paint()
     local function set(v, silent)
         on = v; paint()
@@ -369,8 +490,8 @@ local function buttons(page, defs, height)
     return out
 end
 local function textBox(parent, placeholder, props)
-    local base = { BackgroundColor3 = WHITE, TextColor3 = BLACK, PlaceholderText = placeholder, Text = "",
-        PlaceholderColor3 = Color3.fromRGB(120, 120, 130), Font = Enum.Font.GothamBold, TextSize = 10,
+    local base = { BackgroundColor3 = CREAM, TextColor3 = TEXT, PlaceholderText = placeholder, Text = "",
+        PlaceholderColor3 = SUB, Font = Enum.Font.GothamBold, TextSize = 10,
         ClearTextOnFocus = false, ClipsDescendants = true, Active = true }
     for k, v in pairs(props) do base[k] = v end
     local t = make("TextBox", base, parent)
@@ -620,6 +741,17 @@ local function protectStep()
 end
 task.spawn(function() while alive do task.wait(0.1); pcall(protectStep) end end)
 
+connect(RunService.Stepped, function()
+    if not state.kickImmuneEnabled then return end
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player and p.Character then
+            for _, part in ipairs(p.Character:GetChildren()) do
+                if part:IsA("BasePart") then part.CanCollide = false end
+            end
+        end
+    end
+end)
+
 -- ANTI AFK
 local function antiAfkClick()
     if state.antiAfk then
@@ -650,11 +782,11 @@ local function updateESP()
             if e and (e.char ~= p.Character or not e.hl.Parent) then removeESP(p); e = nil end
             if not e then
                 local hl = make("Highlight", { Adornee = p.Character, FillColor = RED, FillTransparency = 0.7,
-                    OutlineColor = WHITE, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop }, espFolder)
+                    OutlineColor = TEXT, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop }, espFolder)
                 local line = neonPart(RED, espFolder); line.Transparency = 0.6
                 local tag = make("BillboardGui", { Adornee = prp, AlwaysOnTop = true,
                     Size = UDim2.new(0, 140, 0, 22), StudsOffset = Vector3.new(0, 3.5, 0) }, espFolder)
-                local txt = label(tag, { Size = UDim2.new(1, 0, 1, 0), TextColor3 = WHITE, TextSize = 11,
+                local txt = label(tag, { Size = UDim2.new(1, 0, 1, 0), TextColor3 = TEXT, TextSize = 11,
                     TextStrokeTransparency = 0, TextXAlignment = Enum.TextXAlignment.Center })
                 e = { char = p.Character, hl = hl, line = line, tag = tag, txt = txt }
                 esp[p] = e
@@ -692,7 +824,7 @@ local function setCP(num, requireJump)
     state.cpRequireJump[num] = requireJump or false
     state.currentCP = math.max(state.currentCP, num)
     state.stats.totalCP = math.max(state.stats.totalCP, num)
-    refreshCPButtons()
+    refreshCPButtons(); markDirty()
     notify("CP " .. num .. " saved" .. (requireJump and " (jump)" or ""))
 end
 local function setNextCP(requireJump)
@@ -705,10 +837,25 @@ local function teleportCP(num)
     local _, rp = getChar()
     if rp then
         moveRoot(rp, state.cpPositions[num] + Vector3.new(0, 3, 0))
-        state.currentCP = num; state.lastCPReached = num
+        state.currentCP = num; state.lastCPReached = num; state.visited[num] = true
         notify("TP to CP " .. num)
     end
 end
+
+local function cpAt(pos)
+    local found = nil
+    for i = 1, CFG.MAX_CP do
+        local cf = state.cpPositions[i]
+        if cf and (cf.Position - pos).Magnitude <= CFG.CP_RADIUS then found = i end
+    end
+    return found
+end
+connect(RunService.Heartbeat, function()
+    local c = player.Character
+    local rp = c and c:FindFirstChild("HumanoidRootPart")
+    local i = rp and cpAt(rp.Position)
+    if i then state.visited[i] = true end
+end)
 
 local setAutoCPToggle
 local function stopAutoCP()
@@ -750,19 +897,21 @@ local function startAutoCP()
     if getHighestCP() == 0 then notify("Set at least CP 1 first"); return end
     state.autoCPEnabled = true
     if setAutoCPToggle then setAutoCPToggle(true, true) end
-    state.currentCP = state.lastCPReached
-    if state.currentCP >= getHighestCP() then state.currentCP = 0 end
-    local bar, lbl = topBar("Auto CP", YEL, 70, stopAutoCP)
+    state.visited = {}
+    for i = 1, state.lastCPReached do state.visited[i] = true end
+    if not firstMissed(state.cpPositions, state.visited, CFG.MAX_CP) then state.visited = {} end
+    local bar, lbl = topBar("Auto CP", WHITE, 100, stopAutoCP)
     state.autoCPBar = bar
     state.autoCPThread = task.spawn(function()
         while state.autoCPEnabled do
-            local nxt = state.currentCP + 1
+            -- selalu ambil CP terkecil yang belum tersentuh, jadi yang kelewat didatangi lagi
+            local nxt = firstMissed(state.cpPositions, state.visited, CFG.MAX_CP)
+            if not nxt then break end
             local cf = state.cpPositions[nxt]
-            if not cf then break end
             lbl.Text = "Auto CP: " .. nxt .. "/" .. getHighestCP()
             local _, rp, hum = getChar()
             local ok = false
-            if rp and hum then
+            if rp and hum and hum.Health > 0 then
                 if state.autoCPMode == "Instant" then
                     moveRoot(rp, cf + Vector3.new(0, 3, 0)); ok = true
                     task.wait(CFG.TP_COOLDOWN)
@@ -770,12 +919,17 @@ local function startAutoCP()
                     if state.cpRequireJump[nxt] then hum.Jump = true end
                     ok = walkTo(cf.Position, function() return state.autoCPEnabled end)
                 end
-            end
-            if not ok then notify("Stuck before CP " .. nxt); break end
-            state.currentCP = nxt; state.lastCPReached = nxt
+                if ok then
+                    state.visited[nxt] = true
+                    state.currentCP = nxt; state.lastCPReached = nxt
+                else
+                    moveRoot(rp, cf + Vector3.new(0, 3, 0))
+                    task.wait(CFG.TP_COOLDOWN)
+                end
+            else task.wait(1) end
         end
         state.autoCPThread = nil
-        notify("Auto CP stopped at CP " .. state.currentCP)
+        notify("Auto CP finished")
         stopAutoCP()
     end)
 end
@@ -792,17 +946,53 @@ local function nearestIndex(frames)
     end
     return best, bestD
 end
-local function capture(getRoot, frames, isActive)
-    local start = os.clock()
+local capture
+do
+local resumeMarker
+local function setMarker(pos)
+    if resumeMarker then resumeMarker:Destroy(); resumeMarker = nil end
+    if pos then
+        resumeMarker = neonPart(YEL, worldFolder)
+        resumeMarker.Size = Vector3.new(2, 8, 2); resumeMarker.Transparency = 0.4
+        resumeMarker.CFrame = CFrame.new(pos)
+    end
+end
+capture = function(getRoot, frames, isActive)
+    local rec = { frames = frames, commit = 0, cp = 0, paused = false, stable = 0, t = 0 }
+    local lastTime, lastPos = os.clock(), nil
     while isActive() do
         local root, hum = getRoot()
-        if root and root.Position.Y > -40 then
-            local s = hum and hum:GetState()
-            table.insert(frames, { pos = root.Position, look = root.CFrame.LookVector, time = os.clock() - start,
-                jumped = s == Enum.HumanoidStateType.Jumping or s == Enum.HumanoidStateType.Freefall })
+        local now = os.clock()
+        local dt = math.min(now - lastTime, 0.2)
+        lastTime = now
+        local pos = root and root.Position
+        local safe = rec.frames[rec.commit]
+        local fell = not pos or pos.Y < CFG.FALL_Y or (hum and hum.Health <= 0)
+            or (lastPos and (pos - lastPos).Magnitude > 25)
+            or (safe and pos.Y < safe.y - CFG.DROP_FALL)
+        lastPos = pos
+        local sample = { fell = fell, dt = dt }
+        if not fell then
+            local st = hum and hum:GetState()
+            sample.vy = root.AssemblyLinearVelocity.Y
+            sample.cp = cpAt(pos)
+            sample.frame = { pos = pos, x = pos.X, y = pos.Y, z = pos.Z, look = root.CFrame.LookVector,
+                jumped = st == Enum.HumanoidStateType.Jumping or st == Enum.HumanoidStateType.Freefall }
+        end
+        local wasPaused = rec.paused
+        local result = recStep(rec, sample, getHighestCP() > 0)
+        if result == "rollback" then
+            local ref = rec.frames[rec.commit] or rec.origin
+            setMarker(ref and ref.pos)
+            drawTrail(rec.frames)
+            notify("Fall removed. Return to the purple marker")
+        elseif wasPaused and not rec.paused then
+            setMarker(nil); notify("Recording resumed")
         end
         task.wait(CFG.RECORD_INTERVAL)
     end
+    setMarker(nil)
+end
 end
 local function ownRoot() local _, rp, hum = getChar(); return rp, hum end
 
@@ -814,10 +1004,37 @@ local function stopRunningSafe()
     local _, rp, hum = getChar()
     if rp and hum then hum:MoveTo(rp.Position) end
 end
+local playOnce
+do
+local function cpPathIndex(frames)
+    local out = {}
+    for c, cf in pairs(state.cpPositions) do
+        local best, bestD = nil, CFG.CP_RADIUS + 2
+        for i, f in ipairs(frames) do
+            local d = (f.pos - cf.Position).Magnitude
+            if d < bestD then best, bestD = i, d end
+        end
+        out[c] = best
+    end
+    return out
+end
+local function tpToCP(c)
+    local rp = ownRoot()
+    if rp and state.cpPositions[c] then
+        moveRoot(rp, state.cpPositions[c] + Vector3.new(0, 3, 0))
+        state.visited[c] = true
+        task.wait(CFG.TP_COOLDOWN)
+    end
+end
 -- Putar frame dengan interpolasi; false kalau karakter mati/hilang
-local function playOnce(frames, isActive)
+playOnce = function(frames, isActive, fromStart)
     local i, dist = nearestIndex(frames)
-    if dist > 35 then
+    if fromStart then
+        i = 1
+        local rp = ownRoot()
+        if rp then moveRoot(rp, CFrame.new(frames[1].pos)) end
+        task.wait(0.3)
+    elseif dist > 35 then
         notify("Walking to the path...")
         if not walkTo(frames[i].pos, isActive) then
             local rp = ownRoot()
@@ -825,10 +1042,22 @@ local function playOnce(frames, isActive)
             moveRoot(rp, CFrame.new(frames[i].pos))
         end
     end
+    local cpIdx = cpPathIndex(frames)
+    for c, idx in pairs(cpIdx) do
+        if idx < i then state.visited[c] = true end
+    end
     local start, base = os.clock(), frames[i].time
     while isActive() and i < #frames do
         local rp, hum = ownRoot()
         if not rp or not hum or hum.Health <= 0 then return false end
+        for c = 1, CFG.MAX_CP do
+            if cpIdx[c] and cpIdx[c] < i - 20 and not state.visited[c] then
+                notify("CP " .. c .. " missed, going back")
+                tpToCP(c)
+                i = cpIdx[c]; start, base = os.clock(), frames[i].time
+                break
+            end
+        end
         local now = base + (os.clock() - start)
         while i < #frames and frames[i + 1].time <= now do
             i = i + 1
@@ -840,12 +1069,19 @@ local function playOnce(frames, isActive)
         local pos = a.pos:Lerp(b.pos, alpha) + Vector3.new((math.random() - 0.5) * CFG.JITTER, 0, (math.random() - 0.5) * CFG.JITTER)
         local look = a.look or (b.pos - a.pos)
         local flat = Vector3.new(look.X, 0, look.Z)
-        if flat.Magnitude < 0.01 then flat = rp.CFrame.LookVector * Vector3.new(1, 0, 1) end
         if flat.Magnitude < 0.01 then flat = Vector3.new(0, 0, -1) end
         moveRoot(rp, CFrame.lookAt(pos, pos + flat.Unit))
         RunService.Heartbeat:Wait()
     end
+    if not isActive() then return false end
+    -- CP yang tidak ada di jalur didatangi di akhir
+    local missed = firstMissed(state.cpPositions, state.visited, CFG.MAX_CP)
+    while missed and isActive() and ownRoot() do
+        tpToCP(missed)
+        missed = firstMissed(state.cpPositions, state.visited, CFG.MAX_CP)
+    end
     return isActive()
+end
 end
 local function stopAutoWalkDefault()
     stopRunningSafe()
@@ -855,16 +1091,16 @@ local function hideReplayBtn()
     if state.autoWalkReplayBtn then state.autoWalkReplayBtn:Destroy(); state.autoWalkReplayBtn = nil end
 end
 local startAutoWalkDefault
-local function showReplayBtn(name, frames)
+local function showReplayBtn(name, frames, times)
     hideReplayBtn()
     local box = make("Frame", { Size = UDim2.new(0, 300, 0, 46), Position = UDim2.new(0.5, -150, 0.4, 0),
         BackgroundTransparency = 1, ZIndex = 86000 }, gui)
-    button(box, "REPLAY AGAIN: " .. name, GREEN, function() startAutoWalkDefault(frames, name) end,
+    button(box, "REPLAY AGAIN: " .. name, GREEN, function() startAutoWalkDefault(frames, name, times) end,
         { Size = UDim2.new(1, -52, 1, 0), TextWrapped = true })
     button(box, "X", RED, hideReplayBtn, { Size = UDim2.new(0, 44, 1, 0), Position = UDim2.new(1, -44, 0, 0) })
     state.autoWalkReplayBtn = box
 end
-startAutoWalkDefault = function(frames, name)
+startAutoWalkDefault = function(frames, name, times)
     stopRunningSafe(); hideReplayBtn()
     if not frames then
         for n, data in pairs(state.saved) do
@@ -874,21 +1110,33 @@ startAutoWalkDefault = function(frames, name)
     end
     if not frames or #frames < 2 then notify("No AutoWalk data"); return end
     name = name or "default"
+    times = times or 1
     state.autoWalkDefaultActive = true
-    state.stats.totalAutoWalk = state.stats.totalAutoWalk + 1
-    state.autoWalkStopBtn = topBar("AutoWalk: " .. name, PINK, 120, stopAutoWalkDefault)
+    local bar, lbl = topBar(name, WHITE, 148, stopAutoWalkDefault)
+    state.autoWalkStopBtn = bar
     state.autoWalkRunThread = task.spawn(function()
         local active = function() return state.autoWalkDefaultActive end
-        local finished = playOnce(frames, active)
-        while finished and state.autoWalkLoop do
-            task.wait(1)
-            local rp = ownRoot()
-            if rp then moveRoot(rp, CFrame.new(frames[1].pos)) end
-            finished = playOnce(frames, active)
+        local run, fresh = 1, false
+        state.visited = {}
+        while active() and (run <= times or state.autoWalkLoop) do
+            lbl.Text = name .. "  " .. run .. "/" .. (state.autoWalkLoop and "loop" or times)
+            if playOnce(frames, active, fresh) then
+                state.stats.totalAutoWalk = state.stats.totalAutoWalk + 1
+                run = run + 1; fresh = true; state.visited = {}
+                task.wait(1)
+            else
+                -- mati di tengah jalan: tunggu respawn, putaran ini diulang
+                fresh = false
+                repeat
+                    task.wait(1)
+                    local rp, hum = ownRoot()
+                until not active() or (rp and hum and hum.Health > 0)
+            end
         end
         state.autoWalkRunThread = nil
+        local done = active()
         stopRunningSafe()
-        if finished then showReplayBtn(name, frames) end
+        if done then showReplayBtn(name, frames, times) end
     end)
 end
 local function runFrames(frames)
@@ -917,7 +1165,8 @@ local function startRecording()
     recStatus.Text = "Status: Recording..."
 end
 local function saveEntry(name, kind, frames, target)
-    state.saved[name] = { type = kind, frames = table.clone(frames), target = target }
+    state.saved[name] = { type = kind, frames = table.clone(frames), target = target, order = os.time() }
+    markDirty()
     state.stats.totalRecorded = state.stats.totalRecorded + 1
     refreshSavedList()
     notify("Saved " .. name .. " (" .. #frames .. " frames)")
@@ -1074,66 +1323,176 @@ task.spawn(function()
 end)
 
 local musicUI = {}
-local musicRequest, musicFile = 0, nil
-local function stopMusic()
+local playMusic, stopMusic, togglePause, fetchTrack
+do
+local musicRequest = 0
+local queue, queueIndex = {}, 0
+
+-- Dynamic bar di tengah atas
+local island = make("TextButton", { Size = UDim2.new(0, 190, 0, 36), Position = UDim2.new(0.5, 0, 0, 6),
+    AnchorPoint = Vector2.new(0.5, 0), BackgroundColor3 = Color3.new(0, 0, 0), Text = "", AutoButtonColor = false,
+    Visible = false, Active = true, ZIndex = 95000 }, gui)
+border(island); round(island, 18)
+local disc = make("ImageLabel", { BackgroundColor3 = Color3.new(1, 1, 1), ScaleType = Enum.ScaleType.Crop }, island)
+round(disc, 100)
+local discGradient = make("UIGradient", { Color = ColorSequence.new(YEL, Color3.fromRGB(20, 20, 28)) }, disc)
+local hole = make("Frame", { Size = UDim2.new(0, 6, 0, 6), Position = UDim2.new(0.5, -3, 0.5, -3),
+    BackgroundColor3 = Color3.new(0, 0, 0) }, disc)
+round(hole, 3)
+local islandTitle = label(island, { Text = "", TextSize = 10, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
+local eq = {}
+for i = 1, 4 do
+    eq[i] = make("Frame", { AnchorPoint = Vector2.new(0, 0.5), Size = UDim2.new(0, 3, 0, 6),
+        BackgroundColor3 = TEXT }, island)
+end
+local extra = make("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1, Visible = false }, island)
+local islandBar = make("Frame", { Size = UDim2.new(1, -24, 0, 5), Position = UDim2.new(0, 12, 0, 66), BackgroundColor3 = CYAN }, extra)
+local islandFill = make("Frame", { Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = TEXT }, islandBar)
+local islandTime = label(extra, { Size = UDim2.new(1, -24, 0, 14), Position = UDim2.new(0, 12, 0, 74), Text = "",
+    TextSize = 9, TextColor3 = SUB, TextXAlignment = Enum.TextXAlignment.Center })
+local expanded = false
+local function layoutIsland()
+    island.Size = expanded and UDim2.new(0, 290, 0, 128) or UDim2.new(0, 190, 0, 36)
+    round(island, expanded and 24 or 18)
+    disc.Size = expanded and UDim2.new(0, 48, 0, 48) or UDim2.new(0, 28, 0, 28)
+    disc.Position = expanded and UDim2.new(0, 12, 0, 10) or UDim2.new(0, 4, 0, 4)
+    islandTitle.Size = expanded and UDim2.new(1, -116, 0, 48) or UDim2.new(1, -72, 1, 0)
+    islandTitle.Position = expanded and UDim2.new(0, 68, 0, 10) or UDim2.new(0, 38, 0, 0)
+    islandTitle.TextWrapped = expanded
+    for i, b in ipairs(eq) do b.Position = UDim2.new(1, -36 + i * 5, 0, expanded and 34 or 18) end
+    extra.Visible = expanded
+end
+layoutIsland()
+island.MouseButton1Click:Connect(function() expanded = not expanded; layoutIsland() end)
+
+local function isSaved(track)
+    for _, t in ipairs(state.playlist) do
+        if t == track or (t.file and t.file == track.file) then return true end
+    end
+    return false
+end
+local currentTrack
+stopMusic = function()
     musicRequest = musicRequest + 1
     if state.musicSound then state.musicSound:Destroy(); state.musicSound = nil end
     state.musicPlaying = false; state.musicLoading = false
+    currentTrack = nil
+    island.Visible = false
     musicUI.status("Stopped")
 end
-local function startSound(soundId, title, myRequest)
+togglePause = function()
+    local s = state.musicSound
+    if s then if s.IsPlaying then s:Pause() else s:Resume() end end
+end
+local function step(delta)
+    if #queue == 0 then return end
+    local i = (queueIndex - 1 + delta) % #queue + 1
+    playMusic(queue[i], queue, i)
+end
+local function islandButton(text, x, color, cb)
+    return button(extra, text, color, cb, { Size = UDim2.new(0, 60, 0, 28), Position = UDim2.new(0, x, 0, 92), TextSize = 10 })
+end
+islandButton("PREV", 12, CYAN, function() step(-1) end)
+islandButton("PAUSE", 80, CYAN, togglePause)
+islandButton("NEXT", 148, CYAN, function() step(1) end)
+islandButton("X", 218, RED, stopMusic)
+
+connect(RunService.RenderStepped, function(dt)
+    if not island.Visible then return end
+    local s = state.musicSound
+    local playing = s and s.IsPlaying
+    if playing then disc.Rotation = (disc.Rotation + dt * 90) % 360 end
+    local t = os.clock()
+    for i, b in ipairs(eq) do
+        b.Size = UDim2.new(0, 3, 0, playing and 5 + math.abs(math.sin(t * (4 + i) + i)) * 14 or 4)
+    end
+    if s and s.TimeLength > 0 then
+        islandFill.Size = UDim2.new(math.clamp(s.TimePosition / s.TimeLength, 0, 1), 0, 1, 0)
+        islandTime.Text = string.format("%d:%02d / %d:%02d", s.TimePosition // 60, s.TimePosition % 60,
+            s.TimeLength // 60, s.TimeLength % 60)
+    end
+end)
+
+local function loadPoster(track, myRequest)
+    disc.Image = ""; discGradient.Enabled = true
+    if not (track.thumb and writefile and customAsset) then return end
+    task.spawn(function()
+        local body = httpGet(track.thumb)
+        local kind = body and fileKind(body)
+        if (kind == "jpg" or kind == "png") and myRequest == musicRequest then
+            local id = toAsset(body, "cench_cover_" .. hashName(track.thumb) .. "." .. kind)
+            if id then disc.Image = id; discGradient.Enabled = false end
+        end
+    end)
+end
+local function startSound(soundId, track, myRequest)
     local snd = make("Sound", { Name = "Cench_Music", SoundId = soundId, Volume = state.musicVolume,
         Looped = state.musicLoop }, SoundService)
     local began = os.clock()
     while not snd.IsLoaded and os.clock() - began < 10 and myRequest == musicRequest do task.wait(0.1) end
     if myRequest ~= musicRequest or not snd.IsLoaded then snd:Destroy(); return false end
-    state.musicSound = snd; state.musicPlaying = true
+    state.musicSound = snd; state.musicPlaying = true; currentTrack = track
+    snd.Ended:Connect(function()
+        if myRequest == musicRequest and not snd.Looped then step(1) end
+    end)
     snd:Play()
     state.stats.totalMusicPlayed = state.stats.totalMusicPlayed + 1
-    musicUI.status("Playing: " .. title)
-    notify("Now playing: " .. title)
+    islandTitle.Text = track.title; island.Visible = true
+    loadPoster(track, myRequest)
+    musicUI.status("Playing: " .. track.title)
     return true
 end
--- Sound Roblox tidak bisa baca link http: unduh dulu, lalu pakai getcustomasset
-local function playMusic(track)
+-- Unduh lagu ke file supaya bisa diputar Roblox dan playlist tetap ada walau link mati
+fetchTrack = function(track)
+    if track.file and isfile and customAsset and isfile(track.file) then
+        local ok, id = pcall(customAsset, track.file)
+        if ok then return id end
+    end
+    local reason = "No audio link"
+    for _, raw in ipairs(track.urls) do
+        if raw:match("^rbxassetid://") then return raw end
+        if not (writefile and customAsset) then return nil, "Executor lacks writefile/getcustomasset" end
+        local tries = { raw }
+        local clean = raw:match("^[^?]+")
+        if clean ~= raw then table.insert(tries, clean) end
+        for _, url in ipairs(tries) do
+            local body, err = httpGet(url)
+            local kind = body and fileKind(body)
+            if kind == "mp3" or kind == "ogg" or kind == "wav" or kind == "flac" then
+                local name = "cench_song_" .. hashName(raw) .. "." .. kind
+                local id = toAsset(body, name)
+                if id then track.file = name; return id end
+                reason = "Cannot save the audio file"
+            elseif body then reason = "Link returned " .. (kind or "non-audio data") .. ", needs mp3/ogg"
+            else reason = "Download failed: " .. tostring(err):sub(1, 60) end
+        end
+    end
+    return nil, reason
+end
+playMusic = function(track, list, index)
+    local previous = currentTrack
     stopMusic()
+    if previous and previous ~= track and previous.file and not isSaved(previous) and delfile then
+        pcall(delfile, previous.file)
+    end
+    queue, queueIndex = list or { track }, index or 1
     local myRequest = musicRequest
     state.musicLoading = true
     musicUI.status("Loading: " .. track.title)
     task.spawn(function()
-        local reason = "No audio link"
-        for _, raw in ipairs(track.urls) do
-            if raw:match("^rbxassetid://") then
-                if startSound(raw, track.title, myRequest) then state.musicLoading = false; return end
-                reason = "Roblox audio did not load (private or removed)"
-            elseif not (writefile and customAsset) then
-                reason = "Executor lacks writefile/getcustomasset"
-            else
-                local tries = { raw }
-                local clean = raw:match("^[^?]+")
-                if clean ~= raw then table.insert(tries, clean) end
-                for _, url in ipairs(tries) do
-                    if myRequest ~= musicRequest then return end
-                    local body, err = httpGet(url)
-                    local kind = body and fileKind(body)
-                    if kind == "mp3" or kind == "ogg" or kind == "wav" or kind == "flac" then
-                        if myRequest ~= musicRequest then return end
-                        if musicFile and delfile then pcall(delfile, musicFile) end
-                        musicFile = "cench_music_" .. os.time() .. "_" .. myRequest .. "." .. kind
-                        local id = toAsset(body, musicFile)
-                        if id and startSound(id, track.title, myRequest) then state.musicLoading = false; return end
-                        reason = "File saved but Roblox could not load it (" .. kind .. ")"
-                    elseif body then reason = "Link returned " .. (kind or "non-audio data") .. ", needs mp3/ogg"
-                    else reason = "Download failed: " .. tostring(err):sub(1, 60) end
-                end
-            end
-        end
-        if myRequest == musicRequest then
-            state.musicLoading = false
+        local id, reason = fetchTrack(track)
+        if myRequest ~= musicRequest then return end
+        state.musicLoading = false
+        if id and startSound(id, track, myRequest) then
+            if isSaved(track) then markDirty() end
+        elseif myRequest == musicRequest then
+            reason = reason or "Roblox could not load this audio"
             musicUI.status(reason); notify(reason)
         end
     end)
 end
+end
+
 local function searchMusic(query)
     if query == "" then notify("Type a song title"); return end
     musicUI.status("Searching: " .. query)
@@ -1246,7 +1605,7 @@ local function serializeData()
         for _, f in ipairs(data.frames) do
             table.insert(frames, { pos = encVec(f.pos), look = encVec(f.look), jumped = f.jumped, time = f.time })
         end
-        saved[name] = { type = data.type, target = data.target, frames = frames }
+        saved[name] = { type = data.type, target = data.target, order = data.order, frames = frames }
     end
     local jumps = {}
     for i, v in pairs(state.cpRequireJump) do jumps[tostring(i)] = v end
@@ -1267,7 +1626,8 @@ local function restoreText(raw)
                     table.insert(frames, { pos = pos, look = decVec(f.look), jumped = f.jumped == true, time = f.time })
                 end
             end
-            saved[tostring(name)] = { type = d.type == "normal" and "normal" or "autowalk", target = d.target, frames = frames }
+            saved[tostring(name)] = { type = d.type == "normal" and "normal" or "autowalk", target = d.target,
+                order = num(d.order) and d.order or 0, frames = frames }
         end
     end
     state.saved = saved
@@ -1287,6 +1647,7 @@ local function restoreText(raw)
     end
     state.currentCP = getHighestCP(); state.lastCPReached = 0
     refreshCPButtons(); refreshSavedList(); musicUI.refresh()
+    markDirty()
     notify("Backup restored")
     return true
 end
@@ -1317,6 +1678,12 @@ end
 buttons(home, { { "USE RECOMMENDED", ORANGE, function() applyTheme(recommended) end } })
 local currentGraphic, fps = "Game default", 0
 table.insert(setThemeStatus, function(name) currentGraphic = name end)
+
+section(home, "MENU BUTTON", PINK)
+local setBtnSize = slider(home, "Button size", 36, 100, state.btnSize,
+    function(v) state.btnSize = v; applyMenuButton(); markDirty() end)
+local setBtnHidden = toggle(home, "Hide Button", "Invisible and locked in place. Tap the spot to open.", false,
+    function(v) state.btnHidden = v; applyMenuButton(); markDirty() end)
 
 section(home, "AUTO RESPAWN")
 toggle(home, "Auto Respawn", "Teleport back when you fall below Y -50.", true, function(v) state.autoRespawn = v end)
@@ -1409,8 +1776,8 @@ do -- SURVIVAL
         { "Clear CP", RED, function()
             stopAutoCP()
             state.cpPositions = {}; state.cpRequireJump = {}; state.cpSafePos = {}
-            state.currentCP = 0; state.lastCPReached = 0
-            refreshCPButtons(); notify("All CP cleared")
+            state.currentCP = 0; state.lastCPReached = 0; state.visited = {}
+            refreshCPButtons(); markDirty(); notify("All CP cleared")
         end } })
     setAutoCPToggle = toggle(page, "Auto CP", "Goes through CPs from the last one reached.", false,
         function(v) if v then startAutoCP() else stopAutoCP() end end)
@@ -1443,21 +1810,69 @@ do -- RECORD
     button(c, "STOP & SAVE", RED, stopTargetRec,
         { Size = UDim2.new(0.5, -12, 0, 26), Position = UDim2.new(0.5, 4, 0, 39) })
     section(page, "SAVED TRAILS", CYAN)
+    infoCard(page, "Tap = play once. Hold = choose how many times to push.", 26, WHITE)
     local list = listBox(page, 150)
+    local pathMenu
+    local function closeMenu() if pathMenu then pathMenu:Destroy(); pathMenu = nil end end
+    table.insert(cleanups, closeMenu)
+    local function openMenu(name)
+        closeMenu()
+        local data = state.saved[name]
+        if not data then return end
+        pathMenu = make("Frame", { Size = UDim2.new(0, 260, 0, 160), Position = UDim2.new(0.5, -130, 0.5, -80),
+            BackgroundColor3 = WHITE, Active = true, ZIndex = 96000 }, gui)
+        border(pathMenu)
+        label(pathMenu, { Size = UDim2.new(1, -52, 0, 30), Position = UDim2.new(0, 10, 0, 6), Text = name,
+            Font = Enum.Font.GothamBlack, TextTruncate = Enum.TextTruncate.AtEnd })
+        button(pathMenu, "X", RED, closeMenu, { Size = UDim2.new(0, 28, 0, 28), Position = UDim2.new(1, -36, 0, 6) })
+        button(pathMenu, "PLAY 1x", GREEN, function() closeMenu(); startAutoWalkDefault(data.frames, name, 1) end,
+            { Size = UDim2.new(1, -20, 0, 32), Position = UDim2.new(0, 10, 0, 42) })
+        local count = textBox(pathMenu, "How many times?", { Size = UDim2.new(1, -110, 0, 32), Position = UDim2.new(0, 10, 0, 82) })
+        button(pathMenu, "PUSH", YEL, function()
+            local n = tonumber(count.Text)
+            if not n or n < 1 or n > 999 then notify("Enter 1 to 999"); return end
+            closeMenu(); startAutoWalkDefault(data.frames, name, math.floor(n))
+        end, { Size = UDim2.new(0, 86, 0, 32), Position = UDim2.new(1, -96, 0, 82) })
+        button(pathMenu, "DELETE PATH", RED, function()
+            closeMenu(); state.saved[name] = nil; clearTrail(); refreshSavedList(); markDirty()
+        end, { Size = UDim2.new(1, -20, 0, 28), Position = UDim2.new(0, 10, 0, 122) })
+    end
     refreshSavedList = function()
         clearList(list)
         local names = {}
         for name in pairs(state.saved) do table.insert(names, name) end
-        table.sort(names)
+        -- hasil gendong di paling atas, lalu yang terbaru
+        table.sort(names, function(a, b)
+            local ca, cb = a:sub(1, 8) == "CARRIED_", b:sub(1, 8) == "CARRIED_"
+            if ca ~= cb then return ca end
+            local oa, ob = state.saved[a].order or 0, state.saved[b].order or 0
+            if oa ~= ob then return oa > ob end
+            return a < b
+        end)
         for i, name in ipairs(names) do
             local data = state.saved[name]
-            local row = make("Frame", { Size = UDim2.new(1, 0, 0, 26), BackgroundTransparency = 1, LayoutOrder = i }, list)
-            button(row, name .. " (" .. #data.frames .. ")", data.type == "autowalk" and CYAN or YEL, function()
-                drawTrail(data.frames)
-                if data.type == "autowalk" then startAutoWalkDefault(data.frames, name) else runFrames(data.frames) end
-            end, { Size = UDim2.new(1, -34, 1, 0), TextSize = 9, TextTruncate = Enum.TextTruncate.AtEnd })
-            button(row, "X", RED, function() state.saved[name] = nil; clearTrail(); refreshSavedList() end,
-                { Size = UDim2.new(0, 28, 1, 0), Position = UDim2.new(1, -28, 0, 0) })
+            local held, long = false, false
+            local b
+            b = button(list, (name:sub(1, 8) == "CARRIED_" and "TOP  " or "") .. name .. " (" .. #data.frames .. ")",
+                data.type == "autowalk" and CYAN or ORANGE, function()
+                    if long then long = false; return end
+                    drawTrail(data.frames); startAutoWalkDefault(data.frames, name, 1)
+                end, { Size = UDim2.new(1, 0, 0, 30), LayoutOrder = i, TextSize = 9, TextTruncate = Enum.TextTruncate.AtEnd })
+            b.InputBegan:Connect(function(input)
+                local t = input.UserInputType
+                if t ~= Enum.UserInputType.MouseButton1 and t ~= Enum.UserInputType.Touch then return end
+                local from = input.Position
+                held, long = true, false
+                local conn
+                conn = input.Changed:Connect(function()
+                    if input.UserInputState == Enum.UserInputState.End then held = false; conn:Disconnect() end
+                end)
+                task.delay(0.55, function()
+                    if held and b.Parent and (input.Position - from).Magnitude < 10 then
+                        held = false; long = true; openMenu(name)
+                    end
+                end)
+            end)
         end
     end
 end
@@ -1547,18 +1962,16 @@ do -- EXTRA
     local function volume(step)
         state.musicVolume = math.clamp(state.musicVolume + step, 0, 10)
         if state.musicSound then state.musicSound.Volume = state.musicVolume end
+        markDirty()
     end
-    ctl("PAUSE", CYAN, 0, function()
-        local s = state.musicSound
-        if s then if s.IsPlaying then s:Pause() else s:Resume() end end
-    end)
+    ctl("PAUSE", CYAN, 0, togglePause)
     ctl("STOP", RED, 0.2, stopMusic)
     ctl("VOL -", WHITE, 0.4, function() volume(-1) end)
     ctl("VOL +", WHITE, 0.6, function() volume(1) end)
     local loopBtn
     loopBtn = ctl("LOOP", WHITE, 0.8, function()
         state.musicLoop = not state.musicLoop
-        loopBtn.BackgroundColor3 = state.musicLoop and GREEN or WHITE
+        loopBtn.BackgroundColor3 = state.musicLoop and GREEN or WHITE; markDirty()
         if state.musicSound then state.musicSound.Looped = state.musicLoop end
     end)
     task.spawn(function()
@@ -1595,7 +2008,7 @@ do -- EXTRA
             border(row, 1)
             label(row, { Size = UDim2.new(1, -96, 1, 0), Position = UDim2.new(0, 6, 0, 0), Text = track.title,
                 TextSize = 9, TextTruncate = Enum.TextTruncate.AtEnd })
-            button(row, "PLAY", GREEN, function() playMusic(track) end,
+            button(row, "PLAY", GREEN, function() playMusic(track, tracks, i) end,
                 { Size = UDim2.new(0, 46, 0, 22), Position = UDim2.new(1, -90, 0.5, -11), TextSize = 9 })
             button(row, actionText, YEL, function() action(i, track) end,
                 { Size = UDim2.new(0, 38, 0, 22), Position = UDim2.new(1, -40, 0.5, -11), TextSize = 9 })
@@ -1604,10 +2017,12 @@ do -- EXTRA
     musicUI.status = function(text) status.Text = text end
     musicUI.refresh = function()
         fillList(results, state.musicResults, "SAVE", function(_, track)
-            table.insert(state.playlist, track); musicUI.refresh(); notify("Added to playlist")
+            if table.find(state.playlist, track) then notify("Already saved"); return end
+            table.insert(state.playlist, track); musicUI.refresh(); markDirty(); notify("Added to playlist")
+            task.spawn(function() if fetchTrack(track) then markDirty() end end)
         end)
         fillList(playlist, state.playlist, "DEL", function(i)
-            table.remove(state.playlist, i); musicUI.refresh()
+            table.remove(state.playlist, i); musicUI.refresh(); markDirty()
         end)
     end
 
@@ -1672,11 +2087,11 @@ do
 
     local btnStart, moved = nil, false
     draggable(dragBtn, function() btnStart = dragBtn.Position; moved = false end, function(d)
-        if d.Magnitude > 8 then moved = true end
+        if d.Magnitude > 8 and not state.btnHidden then moved = true end
         if moved then
             dragBtn.Position = UDim2.new(btnStart.X.Scale, btnStart.X.Offset + d.X, btnStart.Y.Scale, btnStart.Y.Offset + d.Y)
         end
-    end)
+    end, function() markDirty() end)
     dragBtn.MouseButton1Click:Connect(function()
         if moved then moved = false; return end
         panel.Visible = not panel.Visible
@@ -1691,8 +2106,8 @@ do
     local sizeStart
     draggable(resizeHandle, function() sizeStart = panel.Size end, function(d)
         local k = panelScale.Scale
-        panel.Size = UDim2.new(0, math.clamp(sizeStart.X.Offset + d.X / k, 380, 700),
-            0, math.clamp(sizeStart.Y.Offset + d.Y / k, 280, 620))
+        panel.Size = UDim2.new(0, math.clamp(sizeStart.X.Offset + d.X / k, 440, 760),
+            0, math.clamp(sizeStart.Y.Offset + d.Y / k, 260, 620))
     end)
 
     -- Skala diterapkan saat jari dilepas supaya slider tidak lari dari jari
@@ -1707,7 +2122,57 @@ do
         function(_, input) pick(input.Position.X) end, function() setScale(scalePick) end)
 end
 
+-- AUTO SAVE: jalur dan CP per map, playlist dan setelan untuk semua map
+local DATA_FILE = "cench_data_" .. game.PlaceId .. ".json"
+local USER_FILE = "cench_user.json"
+local function persist()
+    if not writefile then return end
+    dirty = false
+    pcall(function()
+        local data = serializeData()
+        data.playlist = nil
+        writefile(DATA_FILE, HttpService:JSONEncode(data))
+        writefile(USER_FILE, HttpService:JSONEncode({ playlist = state.playlist, volume = state.musicVolume,
+            loop = state.musicLoop, btnSize = state.btnSize, btnHidden = state.btnHidden,
+            btnX = dragBtn.Position.X.Offset, btnY = dragBtn.Position.Y.Offset }))
+    end)
+end
+local function readJson(file)
+    if not (isfile and readfile and isfile(file)) then return nil end
+    local ok, raw = pcall(readfile, file)
+    if not ok then return nil end
+    local good, data = pcall(function() return HttpService:JSONDecode(raw) end)
+    if good and type(data) == "table" then return data, raw end
+    pcall(writefile, file .. ".bak", raw) -- file rusak: simpan salinan sebelum tertimpa
+    return nil
+end
+local function loadSaved()
+    local _, raw = readJson(DATA_FILE)
+    if raw then restoreText(raw) end
+    local u = readJson(USER_FILE)
+    if u then
+        for _, item in ipairs(type(u.playlist) == "table" and u.playlist or {}) do
+            if type(item) == "table" and type(item.title) == "string" and type(item.urls) == "table" then
+                table.insert(state.playlist, item)
+            end
+        end
+        if num(u.volume) then state.musicVolume = math.clamp(u.volume, 0, 10) end
+        state.musicLoop = u.loop == true
+        if num(u.btnSize) then state.btnSize = math.clamp(u.btnSize, 36, 100) end
+        state.btnHidden = u.btnHidden == true
+        if num(u.btnX) and num(u.btnY) then
+            local vp = workspace.CurrentCamera.ViewportSize
+            dragBtn.Position = UDim2.new(0, math.clamp(u.btnX, 0, math.max(0, vp.X - 36)),
+                0, math.clamp(u.btnY, 0, math.max(0, vp.Y - 60)))
+        end
+    end
+    setBtnSize(state.btnSize); setBtnHidden(state.btnHidden, true); applyMenuButton()
+    musicUI.refresh(); dirty = false
+end
+task.spawn(function() while alive do task.wait(2); if dirty then persist() end end end)
+
 env.CenchUnload = function()
+    if dirty then persist() end
     alive = false
     stopFly(); stopAutoCP(); stopRunningSafe(); stopMusic(); clearESP(); resetGraphics(); restoreJump()
     state.recording = false; state.autoWalkRec = false; state.carrying = false; state.fishEnabled = false
@@ -1724,6 +2189,7 @@ refreshSavedList()
 musicUI.refresh()
 refreshCPButtons()
 refreshTopAntiJatuh()
+loadSaved()
 
 connect(player.CharacterAdded, function(char)
     stopFly()
@@ -1732,8 +2198,4 @@ connect(player.CharacterAdded, function(char)
     task.wait(0.5)
     if rp and state.autoRespawn and getHighestCP() > 0 then
         local cf = getRespawnTarget()
-        if cf then moveRoot(rp, cf + Vector3.new(0, 4, 0)) end
-    end
-end)
-
-notify("Cench Tools v26 loaded")
+        if cf then move
