@@ -479,6 +479,7 @@ local function infoCard(page, text, height, color)
         TextYAlignment = Enum.TextYAlignment.Top, TextSize = 10 })
 end
 local halfRow = {}
+cenchToggles = {} -- global supaya hemat register
 local function toggle(page, title, desc, initial, cb)
     local row, x = halfRow[page], 0.5
     if not row or row.order ~= order then
@@ -509,7 +510,8 @@ local function toggle(page, title, desc, initial, cb)
         on = v; paint()
         if not silent then cb(v) end
     end
-    sw.MouseButton1Click:Connect(function() set(not on) end)
+    sw.MouseButton1Click:Connect(function() set(not on); markDirty() end)
+    cenchToggles[title] = { set = set, get = function() return on end }
     return set
 end
 local function buttons(page, defs, height)
@@ -1750,7 +1752,7 @@ for i = 1, #PRESETS, 2 do
 end
 buttons(home, { { "USE RECOMMENDED", ORANGE, function() applyTheme(recommended) end } })
 local currentGraphic, fps = "Game default", 0
-table.insert(setThemeStatus, function(name) currentGraphic = name end)
+table.insert(setThemeStatus, function(name) currentGraphic = name; markDirty() end)
 
 section(home, "MENU BUTTON", PINK)
 local setBtnSize = slider(home, "Button size", 36, 100, state.btnSize,
@@ -2260,6 +2262,27 @@ do -- EXTRA
     toggle(page, "Anti-Ragdoll", "Gets you up when ragdolled.", false, function(v) state.antiRagdoll = v end)
 end
 
+do -- TOMBOL PINTAS
+    local row = make("Frame", { Size = UDim2.new(0, 258, 0, 36), Position = UDim2.new(0.5, -129, 1, -60),
+        BackgroundTransparency = 1, Visible = false }, gui)
+    local items = {}
+    for i, d in ipairs({ { "FLY", "Fly" }, { "ESP", "ESP" }, { "AIM", "Aimlock Head" } }) do
+        local title = d[2]
+        items[title] = button(row, d[1], CYAN, function()
+            local t = cenchToggles[title]
+            t.set(not t.get()); markDirty()
+        end, { Size = UDim2.new(0, 80, 0, 36), Position = UDim2.new(0, (i - 1) * 89, 0, 0) })
+    end
+    task.spawn(function()
+        while alive do
+            task.wait(0.2)
+            for title, b in pairs(items) do b.BackgroundColor3 = cenchToggles[title].get() and YEL or CYAN end
+        end
+    end)
+    toggle(pages.home, "Shortcut Buttons", "FLY, ESP and AIM buttons on screen.", false,
+        function(v) row.Visible = v end)
+end
+
 -- DASHBOARD LOOP
 local frameCount = 0
 connect(RunService.RenderStepped, function() frameCount = frameCount + 1 end)
@@ -2357,6 +2380,10 @@ do
 end
 
 -- AUTO SAVE: jalur dan CP per map, playlist dan setelan untuk semua map
+-- Fitur yang mengubah posisi (Fly, Hide, Auto CP, Auto Fishing) sengaja tidak disimpan
+cenchSavedToggles = { "ESP", "Aimlock Head", "Team Check", "Wall Check", "Anti-AFK", "Anti-Ragdoll",
+    "Kick Immunity", "Auto Respawn", "Respawn to Highest CP", "AutoWalk Loop", "Auto CP Instant",
+    "Dropkick & Tonjok", "Dynamic Bar", "Shortcut Buttons" }
 local DATA_FILE = "cench_data_" .. game.PlaceId .. ".json"
 local USER_FILE = "cench_user.json"
 local function persist()
@@ -2368,7 +2395,14 @@ local function persist()
         writefile(DATA_FILE, HttpService:JSONEncode(data))
         writefile(USER_FILE, HttpService:JSONEncode({ playlist = state.playlist, volume = state.musicVolume,
             loop = state.musicLoop, btnSize = state.btnSize, btnHidden = state.btnHidden,
-            btnX = dragBtn.Position.X.Offset, btnY = dragBtn.Position.Y.Offset }))
+            btnX = dragBtn.Position.X.Offset, btnY = dragBtn.Position.Y.Offset,
+            theme = currentGraphic, toggles = (function()
+                local out = {}
+                for _, title in ipairs(cenchSavedToggles) do
+                    if cenchToggles[title] then out[title] = cenchToggles[title].get() end
+                end
+                return out
+            end)() }))
     end)
 end
 local function readJson(file)
@@ -2400,6 +2434,13 @@ local function loadSaved()
                 0, math.clamp(u.btnY, 0, math.max(0, vp.Y - 60)))
         end
     end
+    if u and type(u.toggles) == "table" then
+        for _, title in ipairs(cenchSavedToggles) do
+            local v, t = u.toggles[title], cenchToggles[title]
+            if type(v) == "boolean" and t and t.get() ~= v then t.set(v) end
+        end
+    end
+    if u and type(u.theme) == "string" and u.theme ~= "Game default" then applyTheme(u.theme) end
     setBtnSize(state.btnSize); setBtnHidden(state.btnHidden, true); applyMenuButton()
     musicUI.refresh(); dirty = false
 end
