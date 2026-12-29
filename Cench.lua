@@ -408,6 +408,13 @@ local resizeHandle = make("TextButton", { Size = UDim2.new(0, 22, 0, 22), Positi
 local pages, tabButtons = {}, {}
 local function selectTab(id)
     state.tab = id
+    searchBox.Text = ""
+    if pages[id] then
+        pages[id].CanvasPosition = Vector2.new(0, 0)
+        for _, item in ipairs(pages[id]:GetChildren()) do
+            if item:IsA("GuiObject") then item.Visible = true end
+        end
+    end
     for k, p in pairs(pages) do p.Visible = (k == id) end
     if pages[id] then
         pages[id].Position = UDim2.new(0, 28, 0, 0)
@@ -1282,7 +1289,7 @@ task.spawn(function()
             end
         end
         local _, rp, hum = getChar()
-        if rp and hum then
+        if rp and hum and not state.hidden then
             if rp.Position.Y >= CFG.FALL_Y then
                 state.fallRecovering = false
                 if hum.FloorMaterial ~= Enum.Material.Air then state.lastSafeCF = rp.CFrame end
@@ -1565,16 +1572,18 @@ end
 -- ============================================================
 local original = {
     ClockTime = Lighting.ClockTime, Brightness = Lighting.Brightness, GlobalShadows = Lighting.GlobalShadows,
+    Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient,
+    ExposureCompensation = Lighting.ExposureCompensation,
 }
 local themeFx, hiddenFx, disabledFx = {}, {}, {}
 local PRESETS = {
     { "Realis", "Afternoon light, shadows and soft bloom. For strong phones.", 15, 2.5, true, { 255, 250, 245 }, 0.15, 0.30, 0.25 },
     { "MC Kentang", "No shadows, no particles. Best for low-end phones.", 12, 1.5, false, { 255, 255, 255 }, -0.2, 0.1, 0 },
     { "Sakura", "Pink mood with glowing bloom. Medium to strong phones.", 14, 2, true, { 255, 190, 210 }, 0.1, 0.3, 0.7 },
-    { "Senja", "Warm orange sunset.", 18, 2, true, { 255, 180, 120 }, 0.1, 0.25, 0.3 },
+    { "Senja", "Golden sunset with sun rays.", 17.6, 2.2, true, { 255, 214, 180 }, 0.18, 0.32, 0.45 },
     { "Malam", "Blue night. Darker view.", 0, 2, true, { 150, 170, 255 }, 0, 0.25, 0.2 },
     { "Pagi", "Soft morning light.", 7, 2, true, { 255, 240, 220 }, 0.05, 0.25, 0.2 },
-    { "Siang", "Clear noon, neutral color.", 12, 2, true, { 255, 255, 255 }, 0, 0.2, 0.1 },
+    { "Siang", "Bright clear noon, rich color.", 13.2, 2.6, true, { 255, 253, 248 }, 0.16, 0.24, 0.2 },
 }
 local function resetGraphics()
     if #themeFx == 0 then return end
@@ -1610,6 +1619,21 @@ local function applyTheme(name)
         if name == "Sakura" then atmo.Color = tint end
         local bloom = make("BloomEffect", { Intensity = p[9] }, Lighting)
         themeFx = { cc, atmo, bloom }
+        if name == "Senja" then
+            cc.Contrast = 0.12
+            atmo.Color = Color3.fromRGB(255, 190, 140); atmo.Decay = Color3.fromRGB(190, 90, 70)
+            atmo.Haze = 1.8; atmo.Glare = 0.6
+            Lighting.OutdoorAmbient = Color3.fromRGB(150, 110, 100)
+            Lighting.Ambient = Color3.fromRGB(90, 65, 70)
+            table.insert(themeFx, make("SunRaysEffect", { Intensity = 0.14, Spread = 0.8 }, Lighting))
+        elseif name == "Siang" then
+            cc.Contrast = 0.14
+            atmo.Color = Color3.fromRGB(199, 220, 255); atmo.Decay = Color3.fromRGB(106, 140, 190)
+            atmo.Haze = 0.6; atmo.Glare = 0.1
+            Lighting.OutdoorAmbient = Color3.fromRGB(140, 145, 155)
+            Lighting.ExposureCompensation = 0.05
+            table.insert(themeFx, make("SunRaysEffect", { Intensity = 0.05, Spread = 0.6 }, Lighting))
+        end
         if name == "MC Kentang" then
             bloom.Enabled = false
             for _, o in ipairs(workspace:GetDescendants()) do
@@ -1778,6 +1802,65 @@ local function refreshTopAntiJatuh()
                 else startAutoWalkDefault() end
             end, { Size = UDim2.new(1, 0, 0, 24), LayoutOrder = i, TextSize = 9 })
     end
+end
+
+do -- BANNER: cari PNG di repo (nama berisi "banner" diutamakan)
+    task.spawn(function()
+        if not (writefile and customAsset) then return end
+        local body = httpGet("https://api.github.com/repos/VRSGFXWEB/sc-cench/contents")
+        local ok, list = pcall(function() return HttpService:JSONDecode(body) end)
+        if not ok or type(list) ~= "table" then notify("Banner: cannot read the GitHub repo"); return end
+        local pick
+        for _, f in ipairs(list) do
+            local n = type(f) == "table" and type(f.name) == "string" and f.name:lower() or ""
+            if n:sub(-4) == ".png" and n ~= "sakura.png" and n ~= "bg.png" then
+                if n:find("banner") then pick = f; break end
+                pick = pick or f
+            end
+        end
+        if not pick then notify("Banner: no PNG found in the repo"); return end
+        local data = httpGet(pick.download_url)
+        if not data or fileKind(data) ~= "png" then notify("Banner download failed"); return end
+        local id = toAsset(data, "cench_banner.png")
+        if not id or not alive then return end
+        local c = card(pages.home, 110, WHITE)
+        c.Parent.LayoutOrder = -1
+        local img = make("ImageLabel", { Size = UDim2.new(1, -8, 1, -8), Position = UDim2.new(0, 4, 0, 4),
+            BackgroundTransparency = 1, Image = id, ScaleType = Enum.ScaleType.Fit, ImageTransparency = 1 }, c)
+        cenchTween(img, 0.6, { ImageTransparency = 0 })
+        notify("Banner: " .. pick.name)
+    end)
+end
+
+do -- HIDE: posisi yang terkirim ke server digeser jauh ke atas, di layar sendiri tetap
+    local OFFSET = Vector3.new(0, 5000, 0)
+    local realCF, movedRoot = nil, nil
+    local function restore()
+        if movedRoot and movedRoot.Parent then movedRoot.CFrame = realCF end
+        movedRoot = nil
+    end
+    connect(RunService.Heartbeat, function()
+        if not state.hidden then return end
+        local _, rp = getChar()
+        if rp and not movedRoot then
+            realCF, movedRoot = rp.CFrame, rp
+            rp.CFrame = realCF + OFFSET
+        end
+    end)
+    RunService:BindToRenderStep("CenchHide", Enum.RenderPriority.First.Value, restore)
+    connect(RunService.Stepped, restore)
+    table.insert(cleanups, function()
+        state.hidden = false
+        RunService:UnbindFromRenderStep("CenchHide")
+        restore()
+    end)
+    section(pages.survival, "HIDE CHARACTER", PINK)
+    local setHide = toggle(pages.survival, "Hide Me", "Others see you far above. Experimental.", false, function(v)
+        state.hidden = v
+        if not v then restore() end
+        notify(v and "Hide ON" or "Hide OFF")
+    end)
+    connect(player.CharacterAdded, function() state.hidden = false; movedRoot = nil; setHide(false, true) end)
 end
 
 do -- SURVIVAL
