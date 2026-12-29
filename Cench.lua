@@ -1,4 +1,4 @@
--- CenchTools v14.0 -- MERAH HITAM | DUAL ENTRY | ALL FIX
+-- CenchTools v15.0 -- MERAH HITAM | Back to working logic + ALL FEATURES
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -815,36 +815,26 @@ gui.DisplayOrder = 999
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = player:WaitForChild("PlayerGui")
 
--- Tombol bulat C (kiri atas)
+-- Tombol C
 local vBtn = Instance.new("TextButton")
-vBtn.Size = UDim2.new(0, 58, 0, 58); vBtn.Position = UDim2.new(0, 16, 0, 50)
-vBtn.BackgroundColor3 = RED; vBtn.BackgroundTransparency = 0.05
+vBtn.Size = UDim2.new(0, 56, 0, 56); vBtn.Position = UDim2.new(0, 16, 0, 16)
+vBtn.BackgroundColor3 = RED; vBtn.BackgroundTransparency = 0.1
 vBtn.TextColor3 = WHITE; vBtn.Text = "C"
-vBtn.Font = Enum.Font.GothamBlack; vBtn.TextSize = 24
+vBtn.Font = Enum.Font.GothamBlack; vBtn.TextSize = 22
 vBtn.BorderSizePixel = 0; vBtn.ZIndex = 5000; vBtn.Active = true; vBtn.AutoButtonColor = true
 vBtn.Parent = gui
 local vc = Instance.new("UICorner"); vc.CornerRadius = UDim.new(1, 0); vc.Parent = vBtn
-local vstroke = Instance.new("UIStroke"); vstroke.Color = WHITE; vstroke.Thickness = 2; vstroke.Transparency = 0.2; vstroke.Parent = vBtn
+local vstroke = Instance.new("UIStroke"); vstroke.Color = WHITE; vstroke.Thickness = 1.5; vstroke.Transparency = 0.3; vstroke.Parent = vBtn
 
--- Tombol kotak CENCH (kanan atas) sebagai cadangan
-local altBtn = Instance.new("TextButton")
-altBtn.Size = UDim2.new(0, 80, 0, 40); altBtn.Position = UDim2.new(1, -96, 0, 50)
-altBtn.BackgroundColor3 = RED2; altBtn.BackgroundTransparency = 0.05
-altBtn.TextColor3 = WHITE; altBtn.Text = "CENCH"
-altBtn.Font = Enum.Font.GothamBlack; altBtn.TextSize = 11
-altBtn.BorderSizePixel = 0; altBtn.ZIndex = 5000; altBtn.Active = true; altBtn.AutoButtonColor = true
-altBtn.Parent = gui
-local abc = Instance.new("UICorner"); abc.CornerRadius = UDim.new(0, 8); abc.Parent = altBtn
-local astroke = Instance.new("UIStroke"); astroke.Color = WHITE; astroke.Thickness = 1.5; astroke.Transparency = 0.2; astroke.Parent = altBtn
-
+-- Panel
 local panel = Instance.new("Frame")
 panel.Name = "MainPanel"; panel.Size = UDim2.new(0, CFG.PANEL_W, 0, CFG.PANEL_H)
-panel.Position = UDim2.new(0, 80, 0, 50)
-panel.BackgroundColor3 = DARK; panel.BackgroundTransparency = 0.04
+panel.Position = UDim2.new(0, 80, 0, 16)
+panel.BackgroundColor3 = DARK; panel.BackgroundTransparency = 0.05
 panel.BorderSizePixel = 0; panel.Visible = false; panel.ZIndex = 50; panel.Active = true
 panel.Parent = gui
 local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(0, 14); pc.Parent = panel
-local pstroke = Instance.new("UIStroke"); pstroke.Color = RED; pstroke.Thickness = 2; pstroke.Transparency = 0.2; pstroke.Parent = panel
+local pstroke = Instance.new("UIStroke"); pstroke.Color = RED; pstroke.Thickness = 1.5; pstroke.Transparency = 0.3; pstroke.Parent = panel
 
 local bgFallback = Instance.new("Frame")
 bgFallback.Size = UDim2.new(1, 0, 1, 0); bgFallback.BackgroundColor3 = Color3.fromRGB(28, 10, 12)
@@ -878,7 +868,7 @@ title.TextXAlignment = Enum.TextXAlignment.Left; title.ZIndex = 56; title.Parent
 
 local ver = Instance.new("TextLabel")
 ver.Size = UDim2.new(0, 100, 0, 12); ver.Position = UDim2.new(0, 44, 0, 24)
-ver.BackgroundTransparency = 1; ver.Text = "v14.0 | Merah Hitam"; ver.TextColor3 = GRAY
+ver.BackgroundTransparency = 1; ver.Text = "v15.0 | Merah Hitam"; ver.TextColor3 = GRAY
 ver.Font = Enum.Font.Gotham; ver.TextSize = 9
 ver.TextXAlignment = Enum.TextXAlignment.Left; ver.ZIndex = 56; ver.Parent = header
 
@@ -1328,9 +1318,9 @@ end)
 selectCategory("quick")
 refreshESP()
 refreshPlayerList()
-notify("Cench Tools v14 loaded")
+notify("Cench Tools v15 loaded")
 
--- drag panel
+-- DRAG PANEL (header)
 local draggingPanel = false
 local dragStart, startPos
 header.InputBegan:Connect(function(inp)
@@ -1348,7 +1338,7 @@ UserInputService.InputEnded:Connect(function(inp)
     if draggingPanel and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then draggingPanel = false end
 end)
 
--- resize
+-- RESIZE PANEL
 local resizing = false
 local resizeStart, startSize
 resizeHandle.InputBegan:Connect(function(inp)
@@ -1368,35 +1358,28 @@ UserInputService.InputEnded:Connect(function(inp)
     if resizing and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then resizing = false end
 end)
 
--- toggle menu (DUAL ENTRY + DOUBLE TRIGGER)
-local function openMenu()
-    state.menuOpen = true
-    panel.Visible = true
-    panel.ZIndex = 500
-end
-local function closeMenu()
-    state.menuOpen = false
-    panel.Visible = false
-end
-local function toggleMenu()
-    if panel.Visible then
-        closeMenu()
-    else
-        openMenu()
-    end
-end
+-- TOGGLE MENU - SINGLE TRIGGER (fix double tap)
+vBtn.MouseButton1Click:Connect(function()
+    state.menuOpen = not state.menuOpen
+    panel.Visible = state.menuOpen
+end)
 
-vBtn.MouseButton1Click:Connect(toggleMenu)
-altBtn.MouseButton1Click:Connect(toggleMenu)
-
--- InputBegan fallback buat HP
+-- DRAG TOMBOL C (bisa digeser)
+local draggingBtn = false
+local btnDragStart, btnStartPos
 vBtn.InputBegan:Connect(function(inp)
-    if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-        toggleMenu()
+    if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+        draggingBtn = true; btnDragStart = inp.Position; btnStartPos = vBtn.Position
     end
 end)
-altBtn.InputBegan:Connect(function(inp)
-    if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
-        toggleMenu()
+UserInputService.InputChanged:Connect(function(inp)
+    if draggingBtn and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+        local delta = inp.Position - btnDragStart
+        vBtn.Position = UDim2.new(btnStartPos.X.Scale, btnStartPos.X.Offset + delta.X, btnStartPos.Y.Scale, btnStartPos.Y.Offset + delta.Y)
+    end
+end)
+UserInputService.InputEnded:Connect(function(inp)
+    if draggingBtn and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+        draggingBtn = false
     end
 end)
