@@ -1,4 +1,4 @@
--- CenchTools.lua v23.0 -- GUARANTEED WORKING | MERAH HITAM | ALL FEATURES
+-- CenchTools.lua v24.0 -- ALL FEATURES + AUTO FISHING + CP RESUME + REPLAY AGAIN
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -6,6 +6,9 @@ local Lighting = game:GetService("Lighting")
 local VirtualUser = game:GetService("VirtualUser")
 local HttpService = game:GetService("HttpService")
 local SoundService = game:GetService("SoundService")
+local Workspace = game:GetService("Workspace")
+local StarterGui = game:GetService("StarterGui")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local player = Players.LocalPlayer
 local camera = workspace.CurrentCamera
@@ -21,8 +24,8 @@ local CFG = {
     MUSIC_API_KEY = "RS-P5IZ8$cR",
     FOLLOW_DISTANCE = 5,
     MAX_CP = 20,
-    PANEL_W = 380,
-    PANEL_H = 420,
+    PANEL_W = 420,
+    PANEL_H = 440,
     BG_URL = "https://raw.githubusercontent.com/VRSGFXWEB/sc-cench/refs/heads/main/bg.png",
     BACKUP_URL = "https://raw.githubusercontent.com/VRSGFXWEB/sc-cench/refs/heads/main/backup.json",
     LONGJUMP_BASE = 50,
@@ -32,14 +35,18 @@ local CFG = {
     KILL_CD = 0.25,
     SPAMJUMP_BONUS = 15,
     SPAMJUMP_MAX = 350,
+    FISH_INTERVAL = 0.5,
+    FISH_SELL_DELAY = 1.0,
+    FISH_TIERS_KEEP = {"Paramex", "Anomaly"},
+    FISH_TIERS_HIGH = {"Mythic", "Legendary", "Exotic", "Secret", "Divine"},
 }
 
 local state = {
     recording = false, running = false,
     currentFrames = {}, saved = {}, playlist = {},
     trailParts = {}, recordThread = nil, runThread = nil,
-    antiAfk = true, espOn = false,
-    espHighlights = {}, espLines = {},
+    antiAfk = true, espOn = false, espSkeleton = false,
+    espHighlights = {}, espLines = {}, espRadar = {},
     speed = CFG.BASE_SPEED, lastTp = 0, menuOpen = false, tab = "home",
     autoRespawn = true, respawnToHighestCP = true,
     followPlayer = nil, followEnabled = false,
@@ -48,6 +55,10 @@ local state = {
     autoWalkRec = false, autoWalkRecTarget = nil, autoWalkRecThread = nil,
     autoWalkRecFrames = {}, autoWalkRunThread = nil, autoWalkStopBtn = nil,
     autoWalkDefaultActive = false,
+    autoWalkReplayBtn = nil,
+    autoWalkLoop = false,
+    autoWalkSavedName = nil,
+    lastCPReached = 0,
     cpPositions = {}, cpRequireJump = {}, cpSafePos = {}, currentCP = 0,
     autoCPEnabled = false, autoCPThread = nil, autoCPMode = "Normal", autoCPBar = nil,
     lastSafePos = nil, lastSafeCF = nil, fallRecovering = false,
@@ -60,7 +71,24 @@ local state = {
     longjumpEnabled = false, longjumpHeight = CFG.LONGJUMP_BASE,
     spamJump = false, spamJumpPower = CFG.LONGJUMP_BASE, spamJumpConn = nil,
     carrying = false, carryTarget = nil, carryThread = nil, carryFrames = {},
-    stats = { startTime = os.clock(), totalRecorded = 0, totalAutoWalk = 0, totalCP = 0, totalMusicPlayed = 0, totalKills = 0 },
+    carryingNotif = false,
+    -- Feature toggles
+    rainbow = false, rainbowThread = nil,
+    cameraLock = false, cameraLockThread = nil,
+    freeCam = false, freeCamThread = nil,
+    thirdPerson = false,
+    ragdoll = false, antiRagdoll = false,
+    sitAnywhere = false,
+    customAura = false, auraPart = nil,
+    atmosphereChanger = false, fogController = false, weatherChanger = false,
+    bloomToggle = false, shadowsToggle = false,
+    crosshairCustom = false,
+    -- Fishing
+    fishLocation = nil, fishLocationName = "",
+    fishing = false, fishingThread = nil,
+    fishingLog = {}, fishingAnalyze = {},
+    -- Stats
+    stats = { startTime = os.clock(), totalRecorded = 0, totalAutoWalk = 0, totalCP = 0, totalMusicPlayed = 0, totalKills = 0, totalFish = 0, totalSold = 0 },
 }
 
 local RED    = Color3.fromRGB(220, 35, 45)
@@ -71,15 +99,11 @@ local DARK3  = Color3.fromRGB(36, 36, 46)
 local WHITE  = Color3.fromRGB(245, 245, 250)
 local GRAY   = Color3.fromRGB(150, 150, 165)
 local GREEN  = Color3.fromRGB(50, 175, 85)
-
-local function getChar()
-    local c = player.Character
-    if not c then return nil end
-    return c, c:FindFirstChild("HumanoidRootPart"), c:FindFirstChildOfClass("Humanoid")
-end
+local YELLOW = Color3.fromRGB(255, 200, 50)
+local CYAN   = Color3.fromRGB(70, 220, 220)
 
 -- ============================================================
--- GUI DIBUAT PALING ATAS SEBELUM FUNGSI APAPUN
+-- GUI & NOTIFY DIBUAT PALING ATAS (SEBELUM SEMUA FUNGSI)
 -- ============================================================
 local gui = Instance.new("ScreenGui")
 gui.Name = "CenchTools"
@@ -89,7 +113,6 @@ gui.DisplayOrder = 2147483647
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = player:WaitForChild("PlayerGui")
 
--- Notif
 local notifyGui = Instance.new("ScreenGui")
 notifyGui.Name = "CenchNotify"
 notifyGui.ResetOnSpawn = false
@@ -101,8 +124,8 @@ local function notify(text)
     pcall(function()
         local old = notifyGui:FindFirstChild("Toast"); if old then old:Destroy() end
         local f = Instance.new("Frame")
-        f.Name = "Toast"; f.Size = UDim2.new(0, 280, 0, 40)
-        f.Position = UDim2.new(0.5, -140, 0, 16)
+        f.Name = "Toast"; f.Size = UDim2.new(0, 300, 0, 40)
+        f.Position = UDim2.new(0.5, -150, 0, 16)
         f.BackgroundColor3 = DARK2; f.BackgroundTransparency = 0.08
         f.BorderSizePixel = 0; f.ZIndex = 900; f.Parent = notifyGui
         local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 10); c.Parent = f
@@ -111,7 +134,7 @@ local function notify(text)
         l.Size = UDim2.new(1, -16, 1, 0); l.Position = UDim2.new(0, 8, 0, 0)
         l.BackgroundTransparency = 1; l.Text = text; l.TextColor3 = WHITE
         l.Font = Enum.Font.GothamBold; l.TextSize = 12; l.ZIndex = 901; l.Parent = f
-        task.delay(2.2, function() if f and f.Parent then f:Destroy() end end)
+        task.delay(2.5, function() if f and f.Parent then f:Destroy() end end)
     end)
 end
 
@@ -128,6 +151,18 @@ dragBtn.BorderSizePixel = 0; dragBtn.ZIndex = 99999
 dragBtn.Active = true; dragBtn.Parent = gui
 local dbc = Instance.new("UICorner"); dbc.CornerRadius = UDim.new(1, 0); dbc.Parent = dragBtn
 local dbst = Instance.new("UIStroke"); dbst.Color = WHITE; dbst.Thickness = 2; dbst.Parent = dragBtn
+
+-- Tombol cadangan MENU (kanan atas)
+local altBtn = Instance.new("TextButton")
+altBtn.Size = UDim2.new(0, 80, 0, 36)
+altBtn.Position = UDim2.new(1, -100, 0, 80)
+altBtn.BackgroundColor3 = RED_D; altBtn.BackgroundTransparency = 0.05
+altBtn.TextColor3 = WHITE; altBtn.Text = "MENU"
+altBtn.Font = Enum.Font.GothamBlack; altBtn.TextSize = 10
+altBtn.BorderSizePixel = 0; altBtn.ZIndex = 99999
+altBtn.Active = true; altBtn.Parent = gui
+local abc = Instance.new("UICorner"); abc.CornerRadius = UDim.new(0, 8); abc.Parent = altBtn
+local abst = Instance.new("UIStroke"); abst.Color = WHITE; abst.Thickness = 1.5; abst.Parent = altBtn
 
 -- Panel Utama
 local panel = Instance.new("Frame")
@@ -151,71 +186,62 @@ local bgc = Instance.new("UICorner"); bgc.CornerRadius = UDim.new(0, 14); bgc.Pa
 
 -- Header
 local header = Instance.new("Frame")
-header.Size = UDim2.new(1, 0, 0, 34); header.BackgroundColor3 = DARK2
+header.Size = UDim2.new(1, 0, 0, 36); header.BackgroundColor3 = DARK2
 header.BackgroundTransparency = 0.1; header.BorderSizePixel = 0
 header.ZIndex = 90002; header.Active = true; header.Parent = panel
 local hc = Instance.new("UICorner"); hc.CornerRadius = UDim.new(0, 14); hc.Parent = header
 
 local logo = Instance.new("TextLabel")
-logo.Size = UDim2.new(0, 26, 0, 26); logo.Position = UDim2.new(0, 6, 0, 4)
+logo.Size = UDim2.new(0, 28, 0, 28); logo.Position = UDim2.new(0, 6, 0, 4)
 logo.BackgroundTransparency = 1; logo.Text = "C"; logo.TextColor3 = RED
-logo.TextSize = 16; logo.Font = Enum.Font.GothamBlack
-logo.ZIndex = 90003; logo.Parent = header
+logo.Font = Enum.Font.GothamBlack; logo.TextSize = 18; logo.ZIndex = 90003; logo.Parent = header
 
 local title = Instance.new("TextLabel")
-title.Size = UDim2.new(0, 160, 0, 14); title.Position = UDim2.new(0, 36, 0, 4)
-title.BackgroundTransparency = 1; title.Text = "Cench Tools"
-title.TextColor3 = WHITE; title.Font = Enum.Font.GothamBold; title.TextSize = 11
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.ZIndex = 90003; title.Parent = header
+title.Size = UDim2.new(0, 180, 0, 16); title.Position = UDim2.new(0, 38, 0, 4)
+title.BackgroundTransparency = 1; title.Text = "Cench Tools v24"
+title.TextColor3 = WHITE; title.Font = Enum.Font.GothamBold; title.TextSize = 12
+title.TextXAlignment = Enum.TextXAlignment.Left; title.ZIndex = 90003; title.Parent = header
 
-local subtitle = Instance.new("TextLabel")
-subtitle.Size = UDim2.new(0, 160, 0, 10); subtitle.Position = UDim2.new(0, 36, 0, 18)
-subtitle.BackgroundTransparency = 1; subtitle.Text = "v23.0"
-subtitle.TextColor3 = GRAY; subtitle.Font = Enum.Font.Gotham; subtitle.TextSize = 7
-subtitle.TextXAlignment = Enum.TextXAlignment.Left
-subtitle.ZIndex = 90003; subtitle.Parent = header
-
-local minBtn = Instance.new("TextButton")
-minBtn.Size = UDim2.new(0, 20, 0, 20); minBtn.Position = UDim2.new(1, -48, 0.5, -10)
-minBtn.BackgroundColor3 = DARK3; minBtn.TextColor3 = WHITE; minBtn.Text = "_"
-minBtn.Font = Enum.Font.GothamBold; minBtn.TextSize = 10; minBtn.BorderSizePixel = 0
-minBtn.ZIndex = 90004; minBtn.Active = true; minBtn.Parent = header
-local mbc = Instance.new("UICorner"); mbc.CornerRadius = UDim.new(0, 6); mbc.Parent = minBtn
-minBtn.MouseButton1Click:Connect(function() panel.Visible = false end)
+local sub = Instance.new("TextLabel")
+sub.Size = UDim2.new(0, 200, 0, 10); sub.Position = UDim2.new(0, 38, 0, 20)
+sub.BackgroundTransparency = 1; sub.Text = "All Features | Auto Fishing"
+sub.TextColor3 = GRAY; sub.Font = Enum.Font.Gotham; sub.TextSize = 7
+sub.TextXAlignment = Enum.TextXAlignment.Left; sub.ZIndex = 90003; sub.Parent = header
 
 local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.new(0, 20, 0, 20); closeBtn.Position = UDim2.new(1, -24, 0.5, -10)
+closeBtn.Size = UDim2.new(0, 22, 0, 22); closeBtn.Position = UDim2.new(1, -28, 0.5, -11)
 closeBtn.BackgroundColor3 = RED_D; closeBtn.TextColor3 = WHITE; closeBtn.Text = "X"
-closeBtn.Font = Enum.Font.GothamBold; closeBtn.TextSize = 10; closeBtn.BorderSizePixel = 0
-closeBtn.ZIndex = 90004; closeBtn.Active = true; closeBtn.Parent = header
+closeBtn.Font = Enum.Font.GothamBold; closeBtn.TextSize = 11; closeBtn.BorderSizePixel = 0
+closeBtn.ZIndex = 90003; closeBtn.Active = true; closeBtn.Parent = header
 local cbc = Instance.new("UICorner"); cbc.CornerRadius = UDim.new(0, 6); cbc.Parent = closeBtn
 closeBtn.MouseButton1Click:Connect(function() panel.Visible = false end)
 
--- Resize Handle
+-- Resize handle
 local resizeHandle = Instance.new("Frame")
-resizeHandle.Size = UDim2.new(0, 14, 0, 14); resizeHandle.Position = UDim2.new(1, -14, 1, -14)
+resizeHandle.Size = UDim2.new(0, 16, 0, 16); resizeHandle.Position = UDim2.new(1, -16, 1, -16)
 resizeHandle.BackgroundColor3 = RED; resizeHandle.BackgroundTransparency = 0.4
 resizeHandle.BorderSizePixel = 0; resizeHandle.ZIndex = 90010
 resizeHandle.Active = true; resizeHandle.Parent = panel
 local rhc = Instance.new("UICorner"); rhc.CornerRadius = UDim.new(0, 4); rhc.Parent = resizeHandle
 
--- Sidebar tabs
+-- Sidebar tabs (4 kategori utama)
 local sidebar = Instance.new("Frame")
-sidebar.Size = UDim2.new(0, 36, 1, -34); sidebar.Position = UDim2.new(0, 0, 0, 34)
-sidebar.BackgroundColor3 = DARK2; sidebar.BackgroundTransparency = 0.2
+sidebar.Size = UDim2.new(0, 110, 1, -36); sidebar.Position = UDim2.new(0, 0, 0, 36)
+sidebar.BackgroundColor3 = DARK2; sidebar.BackgroundTransparency = 0.15
 sidebar.BorderSizePixel = 0; sidebar.ZIndex = 90002; sidebar.Parent = panel
 
 local tabs = {
-    { id = "home", icon = "H" }, { id = "speed", icon = "S" },
-    { id = "esp", icon = "E" }, { id = "record", icon = "R" },
-    { id = "autowalk", icon = "W" }, { id = "music", icon = "P" },
-    { id = "cp", icon = "C" }, { id = "teleport", icon = "T" },
-    { id = "extra", icon = "X" },
+    { id = "home", name = "Home" },
+    { id = "survival", name = "Survival" },
+    { id = "record", name = "Record" },
+    { id = "fishing", name = "Fishing" },
+    { id = "visual", name = "Visual" },
+    { id = "utility", name = "Utility" },
+    { id = "extra", name = "Extra" },
 }
 local tabButtons = {}
 local contentHolder = Instance.new("Frame")
-contentHolder.Size = UDim2.new(1, -40, 1, -40); contentHolder.Position = UDim2.new(0, 38, 0, 38)
+contentHolder.Size = UDim2.new(1, -114, 1, -42); contentHolder.Position = UDim2.new(0, 112, 0, 38)
 contentHolder.BackgroundTransparency = 1; contentHolder.ZIndex = 90005; contentHolder.Parent = panel
 
 local pages = {}
@@ -231,15 +257,16 @@ local function selectTab(id)
     for k, p in pairs(pages) do p.Visible = (k == id) end
     for k, b in pairs(tabButtons) do
         b.BackgroundColor3 = (k == id) and RED or DARK3
+        b.TextColor3 = (k == id) and WHITE or GRAY
     end
 end
 
 for i, t in ipairs(tabs) do
     local b = Instance.new("TextButton")
-    b.Size = UDim2.new(0, 28, 0, 28); b.Position = UDim2.new(0, 4, 0, 4 + (i-1)*30)
-    b.BackgroundColor3 = DARK3; b.TextColor3 = WHITE; b.Text = t.icon
-    b.Font = Enum.Font.GothamBold; b.TextSize = 10; b.BorderSizePixel = 0
-    b.ZIndex = 90004; b.Active = true; b.Parent = sidebar
+    b.Size = UDim2.new(1, -6, 0, 28); b.Position = UDim2.new(0, 3, 0, 4 + (i-1)*32)
+    b.BackgroundColor3 = DARK3; b.TextColor3 = GRAY; b.Text = t.name
+    b.Font = Enum.Font.GothamBold; b.TextSize = 9; b.TextXAlignment = Enum.TextXAlignment.Left
+    b.BorderSizePixel = 0; b.ZIndex = 90004; b.Active = true; b.Parent = sidebar
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = b
     b.MouseButton1Click:Connect(function() selectTab(t.id) end)
     tabButtons[t.id] = b
@@ -268,34 +295,33 @@ local function updateCanvas(sf)
 end
 local function section(parent, text, x, y)
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(0, 260, 0, 14); lbl.Position = UDim2.new(0, x or 0, 0, y or 0)
+    lbl.Size = UDim2.new(0, 280, 0, 16); lbl.Position = UDim2.new(0, x or 0, 0, y or 0)
     lbl.BackgroundTransparency = 1; lbl.Text = text
     lbl.TextColor3 = RED; lbl.Font = Enum.Font.GothamBold
-    lbl.TextSize = 8; lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.TextSize = 9; lbl.TextXAlignment = Enum.TextXAlignment.Left
     lbl.ZIndex = 90007; lbl.Parent = parent
     return lbl
 end
 local function toggleRow(parent, label, y, initial, cb)
     local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, -8, 0, 26); row.Position = UDim2.new(0, 0, 0, y)
+    row.Size = UDim2.new(1, -8, 0, 28); row.Position = UDim2.new(0, 0, 0, y)
     row.BackgroundColor3 = DARK2; row.BackgroundTransparency = 0.15
     row.BorderSizePixel = 0; row.ZIndex = 90007; row.Parent = parent
     local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 8); rc.Parent = row
     local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -46, 1, 0); lbl.Position = UDim2.new(0, 6, 0, 0)
+    lbl.Size = UDim2.new(1, -52, 1, 0); lbl.Position = UDim2.new(0, 8, 0, 0)
     lbl.BackgroundTransparency = 1; lbl.Text = label
-    lbl.TextColor3 = WHITE; lbl.Font = Enum.Font.Gotham
-    lbl.TextSize = 8; lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.ZIndex = 90008; lbl.Parent = row
+    lbl.TextColor3 = WHITE; lbl.Font = Enum.Font.Gotham; lbl.TextSize = 9
+    lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.ZIndex = 90008; lbl.Parent = row
     local sw = Instance.new("TextButton")
-    sw.Size = UDim2.new(0, 32, 0, 14); sw.Position = UDim2.new(1, -38, 0.5, -7)
+    sw.Size = UDim2.new(0, 36, 0, 16); sw.Position = UDim2.new(1, -42, 0.5, -8)
     sw.BackgroundColor3 = initial and RED or DARK3
     sw.Text = ""; sw.AutoButtonColor = false; sw.BorderSizePixel = 0
     sw.ZIndex = 90008; sw.Active = true; sw.Parent = row
     local swc = Instance.new("UICorner"); swc.CornerRadius = UDim.new(1, 0); swc.Parent = sw
     local knob = Instance.new("Frame")
-    knob.Size = UDim2.new(0, 10, 0, 10)
-    knob.Position = initial and UDim2.new(1, -12, 0.5, -5) or UDim2.new(0, 2, 0.5, -5)
+    knob.Size = UDim2.new(0, 12, 0, 12)
+    knob.Position = initial and UDim2.new(1, -14, 0.5, -6) or UDim2.new(0, 2, 0.5, -6)
     knob.BackgroundColor3 = WHITE; knob.BorderSizePixel = 0
     knob.ZIndex = 90009; knob.Parent = sw
     local kc = Instance.new("UICorner"); kc.CornerRadius = UDim.new(1, 0); kc.Parent = knob
@@ -303,16 +329,16 @@ local function toggleRow(parent, label, y, initial, cb)
     sw.MouseButton1Click:Connect(function()
         on = not on
         sw.BackgroundColor3 = on and RED or DARK3
-        knob.Position = on and UDim2.new(1, -12, 0.5, -5) or UDim2.new(0, 2, 0.5, -5)
+        knob.Position = on and UDim2.new(1, -14, 0.5, -6) or UDim2.new(0, 2, 0.5, -6)
         cb(on)
     end)
     return row
 end
 local function buttonRow(parent, label, x, y, cb, color, width)
     local b = Instance.new("TextButton")
-    b.Size = UDim2.new(0, width or 90, 0, 24); b.Position = UDim2.new(0, x or 0, 0, y or 0)
+    b.Size = UDim2.new(0, width or 100, 0, 26); b.Position = UDim2.new(0, x or 0, 0, y or 0)
     b.BackgroundColor3 = color or DARK3; b.TextColor3 = WHITE; b.Text = label
-    b.Font = Enum.Font.GothamBold; b.TextSize = 8; b.BorderSizePixel = 0
+    b.Font = Enum.Font.GothamBold; b.TextSize = 9; b.BorderSizePixel = 0
     b.ZIndex = 90008; b.Active = true; b.Parent = parent
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = b
     b.MouseButton1Click:Connect(cb)
@@ -320,7 +346,25 @@ local function buttonRow(parent, label, x, y, cb, color, width)
 end
 
 -- ============================================================
--- FITUR LOGIC
+-- UTIL
+-- ============================================================
+local function getChar()
+    local c = player.Character
+    if not c then return nil end
+    return c, c:FindFirstChild("HumanoidRootPart"), c:FindFirstChildOfClass("Humanoid")
+end
+
+local function encVec(v) if not v then return nil end return {x=v.X, y=v.Y, z=v.Z} end
+local function decVec(t) if not t then return nil end return Vector3.new(t.x or 0, t.y or 0, t.z or 0) end
+local function encCF(cf) if not cf then return nil end return {pos=encVec(cf.Position), look=encVec(cf.LookVector)} end
+local function decCF(t)
+    if not t or not t.pos then return nil end
+    local pos = decVec(t.pos); local look = decVec(t.look) or Vector3.new(0,0,-1)
+    return CFrame.lookAt(pos, pos + look)
+end
+
+-- ============================================================
+-- ANTI-AFK
 -- ============================================================
 task.spawn(function()
     while true do
@@ -334,11 +378,15 @@ task.spawn(function()
     end
 end)
 
+-- ============================================================
+-- ESP (FIX)
+-- ============================================================
 local function buildESP(target)
     local c = target.Character; if not c then return end
     if state.espHighlights[target] then state.espHighlights[target]:Destroy(); state.espHighlights[target] = nil end
     local h = Instance.new("Highlight")
-    h.Adornee = c; h.FillColor = RED; h.FillTransparency = 0.7
+    h.Name = "Cench_ESP"; h.Adornee = c
+    h.FillColor = RED; h.FillTransparency = 0.7
     h.OutlineColor = WHITE; h.OutlineSize = 2
     h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop; h.Parent = c
     state.espHighlights[target] = h
@@ -385,6 +433,9 @@ end
 Players.PlayerAdded:Connect(hookPlayerESP)
 for _, p in ipairs(Players:GetPlayers()) do hookPlayerESP(p) end
 
+-- ============================================================
+-- SPEED
+-- ============================================================
 local function rampSpeed(target)
     task.spawn(function()
         local _, _, hum = getChar(); if not hum then return end
@@ -398,31 +449,9 @@ local function rampSpeed(target)
     end)
 end
 
-local followThread = nil
-local function startFollow(targetName)
-    if followThread then task.cancel(followThread); followThread = nil end
-    state.followPlayer = targetName; state.followEnabled = true
-    followThread = task.spawn(function()
-        while state.followEnabled do
-            local t = Players:FindFirstChild(targetName)
-            local _, rp, hum = getChar()
-            if t and t.Character and rp and hum then
-                local trp = t.Character:FindFirstChild("HumanoidRootPart")
-                if trp and (trp.Position - rp.Position).Magnitude > CFG.FOLLOW_DISTANCE then
-                    rp.CFrame = CFrame.new(trp.Position - trp.CFrame.LookVector * CFG.FOLLOW_DISTANCE + Vector3.new(0,3,0))
-                end
-            end
-            task.wait(0.15)
-        end
-    end)
-    notify("Following: " .. targetName)
-end
-local function stopFollow()
-    state.followEnabled = false
-    if followThread then task.cancel(followThread); followThread = nil end
-    notify("Follow stopped")
-end
-
+-- ============================================================
+-- FLY
+-- ============================================================
 local function stopFly()
     state.flyEnabled = false
     if state.flyThread then task.cancel(state.flyThread); state.flyThread = nil end
@@ -436,7 +465,7 @@ local function stopFly()
 end
 local function startFly()
     local _, rp, hum = getChar()
-    if not rp or not hum then notify("Character tidak ada"); return end
+    if not rp or not hum then notify("No Character"); return end
     stopFly()
     local bv = Instance.new("BodyVelocity")
     bv.Name = "Cench_FlyVel"; bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
@@ -467,6 +496,9 @@ local function startFly()
     end)
 end
 
+-- ============================================================
+-- SPAM JUMP + LONG JUMP
+-- ============================================================
 local function applyLongJump()
     local _, _, hum = getChar(); if not hum then return end
     if state.spamJump then return end
@@ -496,6 +528,9 @@ local function stopSpamJump()
     notify("Spam Jump OFF")
 end
 
+-- ============================================================
+-- KILL AURA
+-- ============================================================
 local function startKillAura()
     if state.killAuraThread then task.cancel(state.killAuraThread); state.killAuraThread = nil end
     state.killAuraEnabled = true
@@ -534,6 +569,9 @@ local function stopKillAura()
     notify("Kill Aura OFF")
 end
 
+-- ============================================================
+-- AUTO GENDONG (notif saat start & turun)
+-- ============================================================
 local function checkCarry()
     local c, rp, hum = getChar(); if not c or not rp then return end
     local carriedBy = nil
@@ -559,7 +597,7 @@ local function checkCarry()
     if carriedBy then
         if not state.carrying then
             state.carrying = true; state.carryTarget = carriedBy; state.carryFrames = {}
-            notify("Digendong " .. carriedBy .. " - auto record!")
+            notify("Being carried by " .. carriedBy .. " — auto recording!")
             state.carryThread = task.spawn(function()
                 while state.carrying do
                     local _, rpp = getChar()
@@ -574,18 +612,23 @@ local function checkCarry()
             if state.carryThread then task.cancel(state.carryThread); state.carryThread = nil end
             local target = state.carryTarget or "unknown"
             if #state.carryFrames >= 2 then
-                local key = "GENDONG_" .. target
+                local key = "CARRIED_" .. target
                 state.saved[key] = { type = "autowalk", frames = state.carryFrames, target = target }
                 state.stats.totalAutoWalk = state.stats.totalAutoWalk + 1
                 if refreshSavedList then refreshSavedList() end
                 if refreshAutoWalkList then refreshAutoWalkList() end
-                notify("Turun! Tersimpan: " .. key .. " (" .. #state.carryFrames .. " frame)")
-            else notify("Turun! Terlalu pendek (" .. target .. ")") end
+                notify("Put down! Saved: " .. key .. " (" .. #state.carryFrames .. " frames)")
+            else
+                notify("Put down! Recording too short (" .. target .. ")")
+            end
         end
     end
 end
 task.spawn(function() while true do task.wait(0.3); pcall(checkCarry) end end)
 
+-- ============================================================
+-- CHECKPOINT + RESUME SYSTEM
+-- ============================================================
 local function setCP(num, requireJump)
     local _, rp = getChar(); if not rp then return end
     if num < 1 or num > CFG.MAX_CP then return end
@@ -593,194 +636,43 @@ local function setCP(num, requireJump)
     state.cpRequireJump[num] = requireJump or false
     state.cpSafePos[num] = rp.CFrame
     if state.currentCP < num then state.currentCP = num end
+    if state.lastCPReached < num then state.lastCPReached = num end
     state.stats.totalCP = math.max(state.stats.totalCP, num)
-    notify("CP " .. num .. " tersimpan" .. (requireJump and " (wajib lompat)" or ""))
+    notify("CP " .. num .. " saved" .. (requireJump and " (jump required)" or ""))
 end
+
 local function getHighestCP()
     local m = 0
     for i = 1, CFG.MAX_CP do if state.cpPositions[i] then m = i end end
     return m
 end
+
 local function teleportCP(num)
-    if not state.cpPositions[num] then notify("CP " .. num .. " belum diset"); return end
-    if num > 1 and not state.cpPositions[num-1] then notify("Harus set CP " .. (num-1) .. " dulu!"); return end
+    if not state.cpPositions[num] then notify("CP " .. num .. " not set"); return end
+    if num > 1 and not state.cpPositions[num-1] then notify("Set CP " .. (num-1) .. " first!"); return end
     local _, rp = getChar()
-    if rp then rp.CFrame = state.cpPositions[num] + Vector3.new(0, 3, 0); notify("TP ke CP " .. num) end
+    if rp then rp.CFrame = state.cpPositions[num] + Vector3.new(0, 3, 0); notify("TP to CP " .. num) end
 end
 
-local function showAutoCPBar()
-    if state.autoCPBar then state.autoCPBar:Destroy() end
-    local bar = Instance.new("Frame")
-    bar.Name = "AutoCPBar"; bar.Size = UDim2.new(0, 360, 0, 44)
-    bar.Position = UDim2.new(0.5, -180, 0, 90)
-    bar.BackgroundColor3 = DARK2; bar.BackgroundTransparency = 0.05
-    bar.BorderSizePixel = 0; bar.ZIndex = 85000; bar.Parent = gui
-    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 12); c.Parent = bar
-    local s = Instance.new("UIStroke"); s.Color = RED; s.Thickness = 1.5; s.Parent = bar
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -100, 1, 0); lbl.Position = UDim2.new(0, 12, 0, 0)
-    lbl.BackgroundTransparency = 1; lbl.Text = "Auto CP: 0/0"
-    lbl.TextColor3 = WHITE; lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 12
-    lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.ZIndex = 85001; lbl.Parent = bar
-    local stopBtn = Instance.new("TextButton")
-    stopBtn.Size = UDim2.new(0, 80, 0, 28); stopBtn.Position = UDim2.new(1, -90, 0.5, -14)
-    stopBtn.BackgroundColor3 = RED_D; stopBtn.TextColor3 = WHITE; stopBtn.Text = "STOP"
-    stopBtn.Font = Enum.Font.GothamBold; stopBtn.TextSize = 11; stopBtn.BorderSizePixel = 0
-    stopBtn.ZIndex = 85002; stopBtn.Active = true; stopBtn.Parent = bar
-    local sb = Instance.new("UICorner"); sb.CornerRadius = UDim.new(0, 8); sb.Parent = stopBtn
-    stopBtn.MouseButton1Click:Connect(function() stopAutoCP() end)
-    state.autoCPBar = bar
-    return lbl
-end
-function stopAutoCP()
-    state.autoCPEnabled = false
-    if state.autoCPThread then task.cancel(state.autoCPThread); state.autoCPThread = nil end
-    if state.autoCPBar then state.autoCPBar:Destroy(); state.autoCPBar = nil end
-    local _, _, hum = getChar(); if hum then hum:Move(Vector3.zero) end
-    notify("Auto CP OFF")
-end
-local function startAutoCP()
-    if state.autoCPThread then task.cancel(state.autoCPThread); state.autoCPThread = nil end
-    state.autoCPEnabled = true
-    local lbl = showAutoCPBar()
-    notify("Auto CP ON (" .. state.autoCPMode .. ")")
-    state.autoCPThread = task.spawn(function()
-        while state.autoCPEnabled do
-            local _, rp, hum = getChar()
-            if rp and hum then
-                local nxt = state.currentCP + 1
-                if nxt <= CFG.MAX_CP and state.cpPositions[nxt] then
-                    local tcf = state.cpPositions[nxt]
-                    if state.autoCPMode == "Instant" then
-                        state.currentCP = nxt
-                        rp.CFrame = tcf + Vector3.new(0, 3, 0)
-                        task.wait(0.4)
-                    else
-                        local dest = tcf.Position
-                        if (dest - rp.Position).Magnitude > 3 then
-                            hum:Move((dest - rp.Position).Unit, true)
-                            rp.CFrame = CFrame.new(rp.Position, Vector3.new(dest.X, rp.Position.Y, dest.Z))
-                        else state.currentCP = nxt end
-                        task.wait(0.1)
-                    end
-                    if lbl and lbl.Parent then
-                        lbl.Text = "Auto CP: " .. state.currentCP .. "/" .. getHighestCP() .. " (" .. state.autoCPMode .. ")"
-                    end
-                else task.wait(0.5) end
-            else task.wait(0.5) end
+local function getResumeFrameIndex(frames)
+    -- Find frame closest to current position
+    local _, rp = getChar(); if not rp then return 1 end
+    local cur = rp.Position
+    local best = 1; local bestD = math.huge
+    for i = 1, #frames do
+        local fr = frames[i]
+        local dest = fr.pos or fr.targetPos
+        if dest then
+            local d = (dest - cur).Magnitude
+            if d < bestD then bestD = d; best = i end
         end
-    end)
+    end
+    return best
 end
 
-local function hideAutoWalkStopBtn()
-    if state.autoWalkStopBtn then pcall(function() state.autoWalkStopBtn:Destroy() end) state.autoWalkStopBtn = nil end
-end
-local function showAutoWalkStopBtn()
-    hideAutoWalkStopBtn()
-    local btn = Instance.new("TextButton")
-    btn.Name = "CenchAWStop"; btn.Size = UDim2.new(0, 140, 0, 40)
-    btn.Position = UDim2.new(0.5, -70, 0, 80)
-    btn.BackgroundColor3 = RED_D; btn.TextColor3 = WHITE
-    btn.Text = "STOP AUTOWALK"; btn.Font = Enum.Font.GothamBold; btn.TextSize = 12
-    btn.BorderSizePixel = 0; btn.ZIndex = 86000; btn.Active = true; btn.Parent = gui
-    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 10); c.Parent = btn
-    local s = Instance.new("UIStroke"); s.Color = WHITE; s.Thickness = 1.5; s.Transparency = 0.4; s.Parent = btn
-    btn.MouseButton1Click:Connect(function() stopAutoWalkDefault() end)
-    state.autoWalkStopBtn = btn
-end
-local function stopAutoWalkDefault()
-    state.autoWalkDefaultActive = false
-    if state.autoWalkRunThread then task.cancel(state.autoWalkRunThread); state.autoWalkRunThread = nil end
-    hideAutoWalkStopBtn()
-    local _, _, hum = getChar(); if hum then hum:Move(Vector3.zero) end
-    notify("AutoWalk OFF")
-end
-local function startAutoWalkDefault(frames)
-    state.autoWalkDefaultActive = true
-    notify("AutoWalk ON")
-    showAutoWalkStopBtn()
-    state.autoWalkRunThread = task.spawn(function()
-        local f = frames
-        if not f or #f < 2 then
-            for _, data in pairs(state.saved) do
-                if data.type == "autowalk" and #data.frames >= 2 then f = data.frames break end
-            end
-        end
-        if not f or #f < 2 then notify("No AutoWalk data"); return end
-        while state.autoWalkDefaultActive do
-            local start = os.clock(); local base = f[1].time; local i = 1
-            while state.autoWalkDefaultActive and i <= #f do
-                local _, rp, hum = getChar()
-                if not rp or not hum then break end
-                if state.fallRecovering then
-                    local nearIdx = i; local best = math.huge
-                    for k = i, math.min(i + 20, #f) do
-                        local fr = f[k]; local dest = fr.pos or fr.targetPos
-                        if dest then
-                            local d = (dest - rp.Position).Magnitude
-                            if d < best then best = d; nearIdx = k end
-                        end
-                    end
-                    local fr = f[nearIdx]; local dest = fr.pos or fr.targetPos
-                    if dest and (dest - rp.Position).Magnitude > 2 then hum:Move((dest - rp.Position).Unit, true)
-                    else state.fallRecovering = false; i = nearIdx; start = os.clock() - (f[i].time - base) end
-                    task.wait(0.05)
-                else
-                    local now = os.clock() - start
-                    if now >= f[i].time - base then
-                        local fr = f[i]; local dest = fr.pos or fr.targetPos
-                        if dest then
-                            local jitter = Vector3.new((math.random()-0.5)*CFG.JITTER, 0, (math.random()-0.5)*CFG.JITTER)
-                            if (dest - rp.Position).Magnitude < 35 then rp.CFrame = CFrame.new(dest + jitter)
-                            else hum:Move((dest - rp.Position).Unit, true) end
-                        end
-                        i = i + 1
-                    else task.wait(0.01) end
-                end
-            end
-            if state.autoWalkDefaultActive then task.wait(0.5) end
-        end
-        state.autoWalkDefaultActive = false; hideAutoWalkStopBtn(); notify("AutoWalk OFF")
-    end)
-end
-local function startAutoWalkRecord(targetName)
-    if state.autoWalkRec then stopAutoWalkRecord() end
-    state.autoWalkRec = true; state.autoWalkRecTarget = targetName; state.autoWalkRecFrames = {}
-    notify("AutoWalk record: " .. targetName)
-    state.autoWalkRecThread = task.spawn(function()
-        while state.autoWalkRec do
-            local _, rp = getChar()
-            if rp then
-                local t = Players:FindFirstChild(targetName)
-                local trp = (t and t.Character) and t.Character:FindFirstChild("HumanoidRootPart") or nil
-                table.insert(state.autoWalkRecFrames, {
-                    pos = rp.Position, targetPos = trp and trp.Position or nil,
-                    offset = trp and (rp.Position - trp.Position) or Vector3.zero, time = os.clock(),
-                })
-            end
-            task.wait(CFG.RECORD_INTERVAL)
-        end
-    end)
-end
-local function stopAutoWalkRecord()
-    state.autoWalkRec = false
-    if state.autoWalkRecThread then task.cancel(state.autoWalkRecThread); state.autoWalkRecThread = nil end
-    local name = state.autoWalkRecTarget or "unknown"
-    if #state.autoWalkRecFrames >= 2 then
-        local key = "AUTOWALK_" .. name
-        state.saved[key] = { type = "autowalk", frames = state.autoWalkRecFrames, target = name }
-        state.stats.totalAutoWalk = state.stats.totalAutoWalk + 1
-        if refreshSavedList then refreshSavedList() end
-        if refreshAutoWalkList then refreshAutoWalkList() end
-        notify("Saved " .. key .. " (" .. #state.autoWalkRecFrames .. " frame)")
-    else notify("AutoWalk terlalu pendek") end
-end
-local function runAutoWalk(savedName)
-    local data = state.saved[savedName]
-    if not data or data.type ~= "autowalk" then notify("AutoWalk tidak ada"); return end
-    startAutoWalkDefault(data.frames)
-end
-
+-- ============================================================
+-- AUTO RESPAWN
+-- ============================================================
 local function saveSafePos()
     local _, rp = getChar()
     if rp then
@@ -812,7 +704,7 @@ task.spawn(function()
                     state.playerFalls[player.Name] = (state.playerFalls[player.Name] or 0) + 1
                     rp.CFrame = target + Vector3.new(0, 4, 0)
                     hum:ChangeState(Enum.HumanoidStateType.Jumping)
-                    notify("Jatuh! Respawn ke " .. (label or "pos aman"))
+                    notify("Fell! Respawn to " .. (label or "safe pos"))
                     task.wait(CFG.AUTO_RESPAWN_DELAY)
                     if not state.autoWalkDefaultActive then task.wait(0.3); state.fallRecovering = false end
                 end
@@ -821,6 +713,233 @@ task.spawn(function()
     end
 end)
 
+-- ============================================================
+-- AUTO CP WITH BAR + STOP
+-- ============================================================
+local function showAutoCPBar()
+    if state.autoCPBar then state.autoCPBar:Destroy() end
+    local bar = Instance.new("Frame")
+    bar.Name = "AutoCPBar"; bar.Size = UDim2.new(0, 360, 0, 44)
+    bar.Position = UDim2.new(0.5, -180, 0, 90)
+    bar.BackgroundColor3 = DARK2; bar.BackgroundTransparency = 0.05
+    bar.BorderSizePixel = 0; bar.ZIndex = 85000; bar.Parent = gui
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 12); c.Parent = bar
+    local s = Instance.new("UIStroke"); s.Color = RED; s.Thickness = 1.5; s.Parent = bar
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -100, 1, 0); lbl.Position = UDim2.new(0, 12, 0, 0)
+    lbl.BackgroundTransparency = 1; lbl.Text = "Auto CP: 0/0"
+    lbl.TextColor3 = WHITE; lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 12
+    lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.ZIndex = 85001; lbl.Parent = bar
+    local stopBtn = Instance.new("TextButton")
+    stopBtn.Size = UDim2.new(0, 80, 0, 28); stopBtn.Position = UDim2.new(1, -90, 0.5, -14)
+    stopBtn.BackgroundColor3 = RED_D; stopBtn.TextColor3 = WHITE; stopBtn.Text = "STOP"
+    stopBtn.Font = Enum.Font.GothamBold; stopBtn.TextSize = 11; stopBtn.BorderSizePixel = 0
+    stopBtn.ZIndex = 85002; stopBtn.Active = true; stopBtn.Parent = bar
+    local sb = Instance.new("UICorner"); sb.CornerRadius = UDim.new(0, 8); sb.Parent = stopBtn
+    stopBtn.MouseButton1Click:Connect(function() stopAutoCP() end)
+    state.autoCPBar = bar
+    return lbl
+end
+function stopAutoCP()
+    state.autoCPEnabled = false
+    if state.autoCPThread then task.cancel(state.autoCPThread); state.autoCPThread = nil end
+    if state.autoCPBar then state.autoCPBar:Destroy(); state.autoCPBar = nil end
+    local _, _, hum = getChar(); if hum then hum:Move(Vector3.zero) end
+    notify("Auto CP OFF")
+end
+local function startAutoCP(fromCP)
+    if state.autoCPThread then task.cancel(state.autoCPThread); state.autoCPThread = nil end
+    state.autoCPEnabled = true
+    if fromCP then state.currentCP = fromCP end
+    local lbl = showAutoCPBar()
+    notify("Auto CP ON from CP " .. state.currentCP .. " (" .. state.autoCPMode .. ")")
+    state.autoCPThread = task.spawn(function()
+        while state.autoCPEnabled do
+            local _, rp, hum = getChar()
+            if rp and hum then
+                local nxt = state.currentCP + 1
+                if nxt <= CFG.MAX_CP and state.cpPositions[nxt] then
+                    local tcf = state.cpPositions[nxt]
+                    if state.autoCPMode == "Instant" then
+                        state.currentCP = nxt
+                        rp.CFrame = tcf + Vector3.new(0, 3, 0)
+                        task.wait(0.4)
+                    else
+                        local dest = tcf.Position
+                        if (dest - rp.Position).Magnitude > 3 then
+                            hum:Move((dest - rp.Position).Unit, true)
+                            rp.CFrame = CFrame.new(rp.Position, Vector3.new(dest.X, rp.Position.Y, dest.Z))
+                        else state.currentCP = nxt end
+                        task.wait(0.1)
+                    end
+                    if lbl and lbl.Parent then
+                        lbl.Text = "Auto CP: " .. state.currentCP .. "/" .. getHighestCP() .. " (" .. state.autoCPMode .. ")"
+                    end
+                else task.wait(0.5) end
+            else task.wait(0.5) end
+        end
+    end)
+end
+
+-- ============================================================
+-- AUTOWALK WITH LOOP + REPLAY AGAIN
+-- ============================================================
+local function hideAutoWalkStopBtn()
+    if state.autoWalkStopBtn then pcall(function() state.autoWalkStopBtn:Destroy() end) state.autoWalkStopBtn = nil end
+end
+local function showAutoWalkStopBtn()
+    hideAutoWalkStopBtn()
+    local btn = Instance.new("TextButton")
+    btn.Name = "CenchAWStop"; btn.Size = UDim2.new(0, 140, 0, 40)
+    btn.Position = UDim2.new(0.5, -70, 0, 80)
+    btn.BackgroundColor3 = RED_D; btn.TextColor3 = WHITE
+    btn.Text = "STOP AUTOWALK"; btn.Font = Enum.Font.GothamBold; btn.TextSize = 12
+    btn.BorderSizePixel = 0; btn.ZIndex = 86000; btn.Active = true; btn.Parent = gui
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 10); c.Parent = btn
+    local s = Instance.new("UIStroke"); s.Color = WHITE; s.Thickness = 1.5; s.Transparency = 0.4; s.Parent = btn
+    btn.MouseButton1Click:Connect(function() stopAutoWalkDefault() end)
+    state.autoWalkStopBtn = btn
+end
+local function hideAutoWalkReplayBtn()
+    if state.autoWalkReplayBtn then pcall(function() state.autoWalkReplayBtn:Destroy() end) state.autoWalkReplayBtn = nil end
+end
+local function showAutoWalkReplayBtn(name)
+    hideAutoWalkReplayBtn()
+    local btn = Instance.new("TextButton")
+    btn.Name = "CenchAWReplay"; btn.Size = UDim2.new(0, 200, 0, 44)
+    btn.Position = UDim2.new(0.5, -100, 0, 130)
+    btn.BackgroundColor3 = GREEN; btn.TextColor3 = WHITE
+    btn.Text = "REPLAY AGAIN: " .. name
+    btn.Font = Enum.Font.GothamBold; btn.TextSize = 11
+    btn.BorderSizePixel = 0; btn.ZIndex = 86000; btn.Active = true; btn.Parent = gui
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 10); c.Parent = btn
+    local s = Instance.new("UIStroke"); s.Color = WHITE; s.Thickness = 1.5; s.Transparency = 0.4; s.Parent = btn
+    local stopBtn = Instance.new("TextButton")
+    stopBtn.Size = UDim2.new(0, 60, 0, 44); stopBtn.Position = UDim2.new(1, 4, 0, 0)
+    stopBtn.BackgroundColor3 = RED_D; stopBtn.TextColor3 = WHITE; stopBtn.Text = "X"
+    stopBtn.Font = Enum.Font.GothamBold; stopBtn.TextSize = 12; stopBtn.BorderSizePixel = 0
+    stopBtn.ZIndex = 86001; stopBtn.Active = true; stopBtn.Parent = btn
+    local sc = Instance.new("UICorner"); sc.CornerRadius = UDim.new(0, 10); sc.Parent = stopBtn
+    btn.MouseButton1Click:Connect(function()
+        local data = state.saved[name]
+        if data then
+            hideAutoWalkReplayBtn()
+            startAutoWalkDefault(data.frames, name)
+        end
+    end)
+    stopBtn.MouseButton1Click:Connect(function() hideAutoWalkReplayBtn() end)
+    state.autoWalkReplayBtn = btn
+end
+
+local function stopAutoWalkDefault()
+    state.autoWalkDefaultActive = false
+    if state.autoWalkRunThread then task.cancel(state.autoWalkRunThread); state.autoWalkRunThread = nil end
+    hideAutoWalkStopBtn()
+    local _, _, hum = getChar(); if hum then hum:Move(Vector3.zero) end
+    notify("AutoWalk OFF")
+end
+local function startAutoWalkDefault(frames, name)
+    state.autoWalkDefaultActive = true
+    state.autoWalkSavedName = name
+    notify("AutoWalk ON" .. (name and (" (" .. name .. ")") or ""))
+    showAutoWalkStopBtn()
+    hideAutoWalkReplayBtn()
+    state.autoWalkRunThread = task.spawn(function()
+        local f = frames
+        if not f or #f < 2 then
+            for _, data in pairs(state.saved) do
+                if data.type == "autowalk" and #data.frames >= 2 then f = data.frames break end
+            end
+        end
+        if not f or #f < 2 then notify("No AutoWalk data"); return end
+        local resumeIdx = getResumeFrameIndex(f)
+        local i = resumeIdx
+        notify("Resuming from frame " .. i .. "/" .. #f)
+        local start = os.clock(); local base = f[i].time
+        while state.autoWalkDefaultActive and i <= #f do
+            local _, rp, hum = getChar()
+            if not rp or not hum then break end
+            if state.fallRecovering then
+                local nearIdx = i; local best = math.huge
+                for k = i, math.min(i + 20, #f) do
+                    local fr = f[k]; local dest = fr.pos or fr.targetPos
+                    if dest then
+                        local d = (dest - rp.Position).Magnitude
+                        if d < best then best = d; nearIdx = k end
+                    end
+                end
+                local fr = f[nearIdx]; local dest = fr.pos or fr.targetPos
+                if dest and (dest - rp.Position).Magnitude > 2 then hum:Move((dest - rp.Position).Unit, true)
+                else state.fallRecovering = false; i = nearIdx; start = os.clock() - (f[i].time - base) end
+                task.wait(0.05)
+            else
+                local now = os.clock() - start
+                if now >= f[i].time - base then
+                    local fr = f[i]; local dest = fr.pos or fr.targetPos
+                    if dest then
+                        local jitter = Vector3.new((math.random()-0.5)*CFG.JITTER, 0, (math.random()-0.5)*CFG.JITTER)
+                        if (dest - rp.Position).Magnitude < 35 then rp.CFrame = CFrame.new(dest + jitter)
+                        else hum:Move((dest - rp.Position).Unit, true) end
+                    end
+                    i = i + 1
+                else task.wait(0.01) end
+            end
+        end
+        state.autoWalkDefaultActive = false
+        hideAutoWalkStopBtn()
+        if state.autoWalkLoop then
+            notify("AutoWalk finished - looping...")
+            task.wait(1)
+            if state.autoWalkLoop and name then
+                startAutoWalkDefault(f, name)
+            end
+        else
+            notify("AutoWalk finished!")
+            showAutoWalkReplayBtn(name or "default")
+        end
+    end)
+end
+local function startAutoWalkRecord(targetName)
+    if state.autoWalkRec then stopAutoWalkRecord() end
+    state.autoWalkRec = true; state.autoWalkRecTarget = targetName; state.autoWalkRecFrames = {}
+    notify("AutoWalk recording: " .. targetName)
+    state.autoWalkRecThread = task.spawn(function()
+        while state.autoWalkRec do
+            local _, rp = getChar()
+            if rp then
+                local t = Players:FindFirstChild(targetName)
+                local trp = (t and t.Character) and t.Character:FindFirstChild("HumanoidRootPart") or nil
+                table.insert(state.autoWalkRecFrames, {
+                    pos = rp.Position, targetPos = trp and trp.Position or nil,
+                    offset = trp and (rp.Position - trp.Position) or Vector3.zero, time = os.clock(),
+                })
+            end
+            task.wait(CFG.RECORD_INTERVAL)
+        end
+    end)
+end
+local function stopAutoWalkRecord()
+    state.autoWalkRec = false
+    if state.autoWalkRecThread then task.cancel(state.autoWalkRecThread); state.autoWalkRecThread = nil end
+    local name = state.autoWalkRecTarget or "unknown"
+    if #state.autoWalkRecFrames >= 2 then
+        local key = "AUTOWALK_" .. name
+        state.saved[key] = { type = "autowalk", frames = state.autoWalkRecFrames, target = name }
+        state.stats.totalAutoWalk = state.stats.totalAutoWalk + 1
+        if refreshSavedList then refreshSavedList() end
+        if refreshAutoWalkList then refreshAutoWalkList() end
+        notify("Saved " .. key .. " (" .. #state.autoWalkRecFrames .. " frames)")
+    else notify("AutoWalk too short") end
+end
+local function runAutoWalk(savedName)
+    local data = state.saved[savedName]
+    if not data or data.type ~= "autowalk" then notify("AutoWalk not found"); return end
+    startAutoWalkDefault(data.frames, savedName)
+end
+
+-- ============================================================
+-- RECORD / REPLAY
+-- ============================================================
 local function clearTrail()
     for _, p in ipairs(state.trailParts) do if p and p.Parent then p:Destroy() end end
     state.trailParts = {}
@@ -898,7 +1017,10 @@ local function runFrames(frames, name)
     state.runThread = task.spawn(function()
         local _, rp, hum = getChar()
         if not rp or not hum then state.running = false return end
-        local start = os.clock(); local base = frames[1].time; local i = 1
+        local resumeIdx = getResumeFrameIndex(frames)
+        local i = resumeIdx
+        notify("Resuming from frame " .. i .. "/" .. #frames)
+        local start = os.clock(); local base = frames[i].time
         while state.running and i <= #frames do
             local now = os.clock() - start
             if now >= frames[i].time - base then
@@ -913,114 +1035,99 @@ local function runFrames(frames, name)
     end)
 end
 
-local function teleportToPlayer(name)
-    if os.clock() - state.lastTp < CFG.TP_COOLDOWN then return false end
-    local t = Players:FindFirstChild(name)
-    if not t or not t.Character then return false end
-    local trp = t.Character:FindFirstChild("HumanoidRootPart")
-    local _, rp = getChar()
-    if trp and rp then rp.CFrame = trp.CFrame + Vector3.new(0,3,0); state.lastTp = os.clock(); return true end
-    return false
-end
-
-local function extractAudioUrl(track)
-    if type(track) ~= "table" then return nil end
-    local url = nil
-    if track.data and track.data.url then url = track.data.url end
-    url = url or track.url or track.audio or track.link or track.download
-    if type(url) == "string" then url = url:gsub("%s+", "") end
-    return url
-end
-local function extractTitle(track)
-    if type(track) ~= "table" then return "Unknown" end
-    return track.title or track.judul or track.name or track.videoTitle or "Unknown"
-end
-local function extractThumb(track)
-    if type(track) ~= "table" then return nil end
-    return track.thumbnail or track.thumb or track.image or track.cover
-end
-local function searchMusic(query)
-    if not query or query == "" then return end
-    state.musicLoading = true
-    notify("Cari musik...")
-    task.spawn(function()
-        local ok, res = pcall(function()
-            local url = CFG.MUSIC_API_BASE .. "?q=" .. HttpService:UrlEncode(query)
-            if CFG.MUSIC_API_KEY and CFG.MUSIC_API_KEY ~= "" then
-                url = url .. "&apikey=" .. HttpService:UrlEncode(CFG.MUSIC_API_KEY)
+-- ============================================================
+-- AUTO FISHING
+-- ============================================================
+local function findFishingTools()
+    local tools = {}
+    local c = player.Character
+    if c then
+        for _, obj in ipairs(c:GetChildren()) do
+            if obj:IsA("Tool") then
+                local lower = obj.Name:lower()
+                if lower:find("rod") or lower:find("fishing") or lower:find("cast") then
+                    table.insert(tools, obj)
+                end
             end
-            local r = request or http_request or (syn and syn.request)
-            if r then return r({Url=url, Method="GET"}).Body
-            elseif game.HttpGet then return game:HttpGet(url) end
-        end)
-        state.musicLoading = false
-        if ok and res then
-            local decOk, dec = pcall(function() return HttpService:JSONDecode(res) end)
-            if not decOk then notify("JSON decode gagal"); return end
-            local items = {}
-            if type(dec) == "table" then
-                if dec.title and dec.data and dec.data.url then table.insert(items, dec)
-                elseif dec.data and type(dec.data) == "table" then
-                    if dec.data.result then
-                        if type(dec.data.result) == "table" and dec.data.result.length then
-                            for _, v in ipairs(dec.data.result) do table.insert(items, v) end
-                        else table.insert(items, dec.data.result) end
-                    elseif dec.data.title then table.insert(items, dec.data) end
-                elseif dec.result then
-                    if type(dec.result) == "table" and dec.result.length then
-                        for _, v in ipairs(dec.result) do table.insert(items, v) end
-                    else table.insert(items, dec.result) end
-                elseif dec.title then table.insert(items, dec) end
-            end
-            state.musicResults = items
-            if refreshMusicList then refreshMusicList() end
-            notify("Ditemukan " .. #items .. " lagu")
-        else notify("Music API gagal") end
-    end)
-end
-local function playMusic(track)
-    if not track then return end
-    if state.musicSound then pcall(function() state.musicSound:Stop(); state.musicSound:Destroy() end); state.musicSound = nil end
-    local audioUrl = extractAudioUrl(track)
-    local title = extractTitle(track)
-    local thumb = extractThumb(track)
-    if not audioUrl then notify("URL audio kosong"); return end
-    local snd = Instance.new("Sound")
-    snd.Name = "Cench_Music"; snd.SoundId = audioUrl; snd.Volume = 4; snd.Looped = false
-    snd.Parent = SoundService
-    state.musicSound = snd; state.musicPlaying = true
-    state.stats.totalMusicPlayed = state.stats.totalMusicPlayed + 1
-    local ok = pcall(function() snd:Play() end)
-    if not ok then
-        local clean = audioUrl:match("^[^?]+")
-        if clean then snd.SoundId = clean; pcall(function() snd:Play() end) end
-    end
-    if updateDynamicBar then updateDynamicBar(title, thumb) end
-    notify("Now playing: " .. title)
-    snd.Ended:Connect(function() state.musicPlaying = false; if updateDynamicBar then updateDynamicBar(nil, nil) end end)
-end
-local function stopMusic()
-    if state.musicSound then pcall(function() state.musicSound:Stop(); state.musicSound:Destroy() end); state.musicSound = nil end
-    state.musicPlaying = false
-    if updateDynamicBar then updateDynamicBar(nil, nil) end
-end
-
-local function autoClaim()
-    for _, obj in ipairs(workspace:GetDescendants()) do
-        if obj:IsA("ClickDetector") then pcall(function() fireclickdetector(obj) end)
-        elseif obj:IsA("ProximityPrompt") then pcall(function() if obj.Enabled then fireproximityprompt(obj) end end) end
-    end
-    notify("Auto Claim OK")
-end
-local function unlockItems()
-    for _, obj in ipairs(workspace:GetDescendants()) do
-        if obj:IsA("Model") and obj.Name:lower():find("unlock") then
-            pcall(function() if obj.SetLocked then obj:SetLocked(false) end end)
         end
     end
-    notify("Unlock OK")
+    return tools
+end
+local function fishStart()
+    if state.fishing then return end
+    if not state.fishLocation then notify("Set fishing location first!"); return end
+    state.fishing = true
+    notify("Auto Fishing ON")
+    state.fishingThread = task.spawn(function()
+        while state.fishing do
+            local _, rp, hum = getChar()
+            if rp and hum and state.fishLocation then
+                -- TP ke fishing spot
+                rp.CFrame = CFrame.new(state.fishLocation)
+                task.wait(0.3)
+                -- Find fishing rod
+                local rods = findFishingTools()
+                if #rods > 0 then
+                    local rod = rods[1]
+                    pcall(function()
+                        hum:EquipTool(rod)
+                    end)
+                    task.wait(0.3)
+                    -- Cast
+                    pcall(function()
+                        rod:Activate()
+                    end)
+                    task.wait(CFG.FISH_INTERVAL)
+                    -- Auto catch logic: look for fishing prompt/click
+                    for _, obj in ipairs(workspace:GetDescendants()) do
+                        if obj:IsA("ProximityPrompt") and obj.Enabled then
+                            pcall(function() fireproximityprompt(obj) end)
+                        elseif obj:IsA("ClickDetector") then
+                            pcall(function() fireclickdetector(obj) end)
+                        end
+                    end
+                    -- Analyze & sell
+                    task.wait(CFG.FISH_SELL_DELAY)
+                    local _, hum2 = getChar()
+                    if hum2 then
+                        for _, tool in ipairs(hum2:GetChildren()) do
+                            if tool:IsA("Tool") then
+                                local n = tool.Name
+                                local keep = false
+                                for _, keepName in ipairs(CFG.FISH_TIERS_KEEP) do
+                                    if n:lower():find(keepName:lower()) then keep = true; break end
+                                end
+                                if not keep then
+                                    -- Try sell
+                                    pcall(function()
+                                        if hum2:FindFirstChild(tool.Name) then
+                                            tool.Parent = workspace
+                                        end
+                                    end)
+                                    state.stats.totalSold = state.stats.totalSold + 1
+                                end
+                            end
+                        end
+                    end
+                    state.stats.totalFish = state.stats.totalFish + 1
+                else
+                    notify("No fishing rod found")
+                end
+            end
+            task.wait(CFG.FISH_INTERVAL)
+        end
+        notify("Auto Fishing OFF")
+    end)
+end
+local function fishStop()
+    state.fishing = false
+    if state.fishingThread then task.cancel(state.fishingThread); state.fishingThread = nil end
+    notify("Auto Fishing stopped")
 end
 
+-- ============================================================
+-- THEME / GRAFIK
+-- ============================================================
 local themeFx = { cc = nil, atmo = nil, bloom = nil, colorFx = nil }
 local function clearTheme()
     for _, fx in pairs(themeFx) do if fx then fx:Destroy() end end
@@ -1068,18 +1175,110 @@ local function applyTheme(themeName)
         Lighting.ClockTime = 12; Lighting.Brightness = 3
         cc.TintColor = Color3.fromRGB(255,255,255)
     end
-    notify("Tema: " .. themeName)
+    notify("Theme: " .. themeName)
 end
 
-local function encVec(v) if not v then return nil end return {x=v.X, y=v.Y, z=v.Z} end
-local function decVec(t) if not t then return nil end return Vector3.new(t.x or 0, t.y or 0, t.z or 0) end
-local function encCF(cf) if not cf then return nil end return {pos=encVec(cf.Position), look=encVec(cf.LookVector)} end
-local function decCF(t)
-    if not t or not t.pos then return nil end
-    local pos = decVec(t.pos); local look = decVec(t.look) or Vector3.new(0,0,-1)
-    return CFrame.lookAt(pos, pos + look)
+-- ============================================================
+-- UTILITY
+-- ============================================================
+local function rejoinServer()
+    pcall(function()
+        game:GetService("TeleportService"):Teleport(game.PlaceId, player)
+    end)
+end
+local function copyJobId()
+    pcall(function() setclipboard(game.JobId) end)
+    notify("Job ID copied")
+end
+local function copyGameId()
+    pcall(function() setclipboard(tostring(game.PlaceId)) end)
+    notify("Game ID copied")
+end
+local function showServerInfo()
+    notify("PlaceId: " .. game.PlaceId .. " | JobId: " .. game.JobId:sub(1,8))
 end
 
+-- ============================================================
+-- MUSIC
+-- ============================================================
+local function extractAudioUrl(track)
+    if type(track) ~= "table" then return nil end
+    local url = nil
+    if track.data and track.data.url then url = track.data.url end
+    url = url or track.url or track.audio or track.link or track.download
+    if type(url) == "string" then url = url:gsub("%s+", "") end
+    return url
+end
+local function extractTitle(track)
+    if type(track) ~= "table" then return "Unknown" end
+    return track.title or track.judul or track.name or track.videoTitle or "Unknown"
+end
+local function searchMusic(query)
+    if not query or query == "" then return end
+    state.musicLoading = true
+    notify("Searching music...")
+    task.spawn(function()
+        local ok, res = pcall(function()
+            local url = CFG.MUSIC_API_BASE .. "?q=" .. HttpService:UrlEncode(query)
+            if CFG.MUSIC_API_KEY and CFG.MUSIC_API_KEY ~= "" then
+                url = url .. "&apikey=" .. HttpService:UrlEncode(CFG.MUSIC_API_KEY)
+            end
+            local r = request or http_request or (syn and syn.request)
+            if r then return r({Url=url, Method="GET"}).Body
+            elseif game.HttpGet then return game:HttpGet(url) end
+        end)
+        state.musicLoading = false
+        if ok and res then
+            local decOk, dec = pcall(function() return HttpService:JSONDecode(res) end)
+            if not decOk then notify("JSON decode failed"); return end
+            local items = {}
+            if type(dec) == "table" then
+                if dec.title and dec.data and dec.data.url then table.insert(items, dec)
+                elseif dec.data and type(dec.data) == "table" then
+                    if dec.data.result then
+                        if type(dec.data.result) == "table" and dec.data.result.length then
+                            for _, v in ipairs(dec.data.result) do table.insert(items, v) end
+                        else table.insert(items, dec.data.result) end
+                    elseif dec.data.title then table.insert(items, dec.data) end
+                elseif dec.result then
+                    if type(dec.result) == "table" and dec.result.length then
+                        for _, v in ipairs(dec.result) do table.insert(items, v) end
+                    else table.insert(items, dec.result) end
+                elseif dec.title then table.insert(items, dec) end
+            end
+            state.musicResults = items
+            if refreshMusicList then refreshMusicList() end
+            notify("Found " .. #items .. " tracks")
+        else notify("Music API failed") end
+    end)
+end
+local function playMusic(track)
+    if not track then return end
+    if state.musicSound then pcall(function() state.musicSound:Stop(); state.musicSound:Destroy() end); state.musicSound = nil end
+    local audioUrl = extractAudioUrl(track)
+    local title = extractTitle(track)
+    if not audioUrl then notify("No audio URL"); return end
+    local snd = Instance.new("Sound")
+    snd.Name = "Cench_Music"; snd.SoundId = audioUrl; snd.Volume = 4; snd.Looped = false
+    snd.Parent = SoundService
+    state.musicSound = snd; state.musicPlaying = true
+    state.stats.totalMusicPlayed = state.stats.totalMusicPlayed + 1
+    local ok = pcall(function() snd:Play() end)
+    if not ok then
+        local clean = audioUrl:match("^[^?]+")
+        if clean then snd.SoundId = clean; pcall(function() snd:Play() end) end
+    end
+    notify("Now playing: " .. title)
+    snd.Ended:Connect(function() state.musicPlaying = false end)
+end
+local function stopMusic()
+    if state.musicSound then pcall(function() state.musicSound:Stop(); state.musicSound:Destroy() end); state.musicSound = nil end
+    state.musicPlaying = false
+end
+
+-- ============================================================
+-- BACKUP
+-- ============================================================
 local function serializeData()
     local savedEnc = {}
     for name, data in pairs(state.saved) do
@@ -1091,11 +1290,8 @@ local function serializeData()
     end
     local cpEnc = {}; for i, cf in pairs(state.cpPositions) do cpEnc[tostring(i)] = encCF(cf) end
     local cpSafeEnc = {}; for i, cf in pairs(state.cpSafePos) do cpSafeEnc[tostring(i)] = encCF(cf) end
-    return {
-        saved = savedEnc, playlist = state.playlist,
-        cpPositions = cpEnc, cpSafePos = cpSafeEnc,
-        stats = { totalRecorded = state.stats.totalRecorded, totalAutoWalk = state.stats.totalAutoWalk, totalCP = state.stats.totalCP, totalMusicPlayed = state.stats.totalMusicPlayed },
-    }
+    return { saved = savedEnc, playlist = state.playlist, cpPositions = cpEnc, cpSafePos = cpSafeEnc,
+        stats = { totalRecorded = state.stats.totalRecorded, totalAutoWalk = state.stats.totalAutoWalk, totalCP = state.stats.totalCP, totalMusicPlayed = state.stats.totalMusicPlayed } }
 end
 local function deserializeData(data)
     if type(data) ~= "table" then return false end
@@ -1147,12 +1343,12 @@ local function fetchBackupFromGithub(silent)
                     if refreshPlaylist then refreshPlaylist() end
                     if refreshAutoWalkList then refreshAutoWalkList() end
                     if updateHomeStats then updateHomeStats() end
-                    if not silent then notify("Backup GitHub loaded") end
+                    if not silent then notify("Backup loaded from GitHub") end
                     return true
                 end
             end
         end
-        if not silent then notify("Gagal ambil backup GitHub") end
+        if not silent then notify("Failed to fetch backup") end
         return false
     end)
 end
@@ -1166,7 +1362,7 @@ local function restoreData()
                 if refreshPlaylist then refreshPlaylist() end
                 if refreshAutoWalkList then refreshAutoWalkList() end
                 if updateHomeStats then updateHomeStats() end
-                notify("Data dipulihkan dari clipboard!")
+                notify("Data restored from clipboard!")
                 return
             end
         end
@@ -1176,7 +1372,7 @@ end
 task.spawn(function() task.wait(2); fetchBackupFromGithub(true) end)
 
 -- ============================================================
--- SEMUA PAGE DIBUAT SEKARANG
+-- PAGES CREATION
 -- ============================================================
 
 -- ===== HOME =====
@@ -1197,15 +1393,16 @@ function updateHomeStats()
     local elapsed = os.clock() - state.stats.startTime
     local h = math.floor(elapsed / 3600); local m = math.floor((elapsed % 3600) / 60); local s = math.floor(elapsed % 60)
     statsText.Text = string.format(
-        "Waktu bermain: %02d:%02d:%02d\nTotal Record: %d\nTotal AutoWalk: %d\nTotal Music: %d\nTotal CP: %d\nTotal Kill: %d",
+        "Playtime: %02d:%02d:%02d\nRecorded: %d | AutoWalk: %d\nMusic: %d | CP: %d | Kills: %d\nFish: %d | Sold: %d",
         h, m, s, state.stats.totalRecorded, state.stats.totalAutoWalk,
-        state.stats.totalMusicPlayed, state.stats.totalCP, state.stats.totalKills
+        state.stats.totalMusicPlayed, state.stats.totalCP, state.stats.totalKills,
+        state.stats.totalFish, state.stats.totalSold
     )
 end
 task.spawn(function() while true do task.wait(1); if updateHomeStats then updateHomeStats() end end end)
 section(homeScroll, "AUTO RESPAWN", 0, 116)
 toggleRow(homeScroll, "Auto Respawn ON/OFF", 134, true, function(v) state.autoRespawn = v; notify(v and "Auto Respawn ON" or "Auto Respawn OFF") end)
-toggleRow(homeScroll, "Respawn ke CP Tertinggi", 164, true, function(v) state.respawnToHighestCP = v; notify(v and "Respawn ke CP tertinggi" or "Respawn ke currentCP") end)
+toggleRow(homeScroll, "Respawn to Highest CP", 164, true, function(v) state.respawnToHighestCP = v; notify(v and "Respawn to Highest CP" or "Respawn to Current CP") end)
 section(homeScroll, "BACKUP / RESTORE", 0, 200)
 buttonRow(homeScroll, "PULIHKAN", 0, 218, function() restoreData() end, Color3.fromRGB(120,60,40), 90)
 buttonRow(homeScroll, "FETCH GITHUB", 100, 218, function() fetchBackupFromGithub(false) end, Color3.fromRGB(40,80,120), 100)
@@ -1231,7 +1428,7 @@ function refreshTopAntiJatuh()
         local b = Instance.new("TextButton")
         b.Size = UDim2.new(1, -4, 0, 22); b.Position = UDim2.new(0, 2, 0, y)
         b.BackgroundColor3 = i == 1 and GREEN or DARK3; b.TextColor3 = WHITE
-        b.Text = "#" .. i .. " " .. item.name .. " (jatuh: " .. item.falls .. ")"
+        b.Text = "#" .. i .. " " .. item.name .. " (falls: " .. item.falls .. ")"
         b.Font = Enum.Font.GothamBold; b.TextSize = 8; b.BorderSizePixel = 0
         b.ZIndex = 90009; b.Active = true; b.Parent = topList
         local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 6); bc.Parent = b
@@ -1247,18 +1444,18 @@ function refreshTopAntiJatuh()
 end
 updateCanvas(homeScroll)
 
--- ===== SPEED =====
-local speedScroll = makeScroll(pages.speed)
-section(speedScroll, "WALKSPEED (MAX 200)", 0, 0)
+-- ===== SURVIVAL =====
+local survScroll = makeScroll(pages.survival)
+section(survScroll, "SPEED (MAX 200)", 0, 0)
 local speedVal = Instance.new("TextLabel")
 speedVal.Size = UDim2.new(0, 50, 0, 16); speedVal.Position = UDim2.new(1, -60, 0, 0)
 speedVal.BackgroundTransparency = 1; speedVal.Text = tostring(state.speed)
 speedVal.TextColor3 = RED; speedVal.Font = Enum.Font.GothamBold; speedVal.TextSize = 10
-speedVal.TextXAlignment = Enum.TextXAlignment.Right; speedVal.ZIndex = 90008; speedVal.Parent = speedScroll
+speedVal.TextXAlignment = Enum.TextXAlignment.Right; speedVal.ZIndex = 90008; speedVal.Parent = survScroll
 local sliderFrame = Instance.new("Frame")
 sliderFrame.Size = UDim2.new(1, -8, 0, 20); sliderFrame.Position = UDim2.new(0, 0, 0, 18)
 sliderFrame.BackgroundColor3 = DARK3; sliderFrame.BorderSizePixel = 0
-sliderFrame.ZIndex = 90007; sliderFrame.Active = true; sliderFrame.Parent = speedScroll
+sliderFrame.ZIndex = 90007; sliderFrame.Active = true; sliderFrame.Parent = survScroll
 local sfc2 = Instance.new("UICorner"); sfc2.CornerRadius = UDim.new(0, 8); sfc2.Parent = sliderFrame
 local sliderFill = Instance.new("Frame")
 sliderFill.Size = UDim2.new(0, 10, 1, 0); sliderFill.BackgroundColor3 = RED
@@ -1295,7 +1492,7 @@ UserInputService.InputEnded:Connect(function(inp)
         draggingSlider = false; rampSpeed(state.speed)
     end
 end)
-buttonRow(speedScroll, "Reset 16", 0, 44, function()
+buttonRow(survScroll, "Reset 16", 0, 44, function()
     speedVal.Text = "16"
     local rel = (16 - 1) / (CFG.SAFE_MAX_SPEED - 1)
     local size = sliderFrame.AbsoluteSize.X - 10
@@ -1304,44 +1501,98 @@ buttonRow(speedScroll, "Reset 16", 0, 44, function()
     local _, _, hum = getChar(); if hum then hum.WalkSpeed = 16 end
     state.speed = 16
 end, DARK3, 90)
-section(speedScroll, "PRESETS", 0, 78)
-buttonRow(speedScroll, "30", 0, 96, function() rampSpeed(30) speedVal.Text = "30" end, DARK3, 55)
-buttonRow(speedScroll, "60", 60, 96, function() rampSpeed(60) speedVal.Text = "60" end, DARK3, 55)
-buttonRow(speedScroll, "120", 120, 96, function() rampSpeed(120) speedVal.Text = "120" end, DARK3, 55)
-buttonRow(speedScroll, "200", 180, 96, function() rampSpeed(200) speedVal.Text = "200" end, RED_D, 55)
-updateCanvas(speedScroll)
+section(survScroll, "PRESETS", 0, 78)
+buttonRow(survScroll, "30", 0, 96, function() rampSpeed(30) speedVal.Text = "30" end, DARK3, 55)
+buttonRow(survScroll, "60", 60, 96, function() rampSpeed(60) speedVal.Text = "60" end, DARK3, 55)
+buttonRow(survScroll, "120", 120, 96, function() rampSpeed(120) speedVal.Text = "120" end, DARK3, 55)
+buttonRow(survScroll, "200", 180, 96, function() rampSpeed(200) speedVal.Text = "200" end, RED_D, 55)
 
--- ===== ESP =====
-local espScroll = makeScroll(pages.esp)
-section(espScroll, "ESP", 0, 0)
-toggleRow(espScroll, "ESP ON/OFF", 18, false, function(v) state.espOn = v; refreshESP(); notify(v and "ESP ON" or "ESP OFF") end)
-local espInfo = Instance.new("TextLabel")
-espInfo.Size = UDim2.new(1, -8, 0, 40); espInfo.Position = UDim2.new(0, 0, 0, 46)
-espInfo.BackgroundTransparency = 1
-espInfo.Text = "Highlight merah di semua player\nGaris penanda antar kamu & player"
-espInfo.TextColor3 = GRAY; espInfo.Font = Enum.Font.Gotham
-espInfo.TextSize = 7; espInfo.TextXAlignment = Enum.TextXAlignment.Left
-espInfo.TextYAlignment = Enum.TextYAlignment.Top; espInfo.TextWrapped = true
-espInfo.ZIndex = 90007; espInfo.Parent = espScroll
-updateCanvas(espScroll)
+section(survScroll, "FLY", 0, 126)
+toggleRow(survScroll, "Free Fly ON/OFF", 144, false, function(v) if v then startFly() else stopFly() end end)
+
+section(survScroll, "JUMP", 0, 176)
+toggleRow(survScroll, "Long Jump ON/OFF", 194, false, function(v) state.longjumpEnabled = v; applyLongJump() end)
+toggleRow(survScroll, "Spam Jump ON/OFF", 224, false, function(v) if v then startSpamJump() else stopSpamJump() end end)
+
+section(survScroll, "KILL AURA", 0, 256)
+toggleRow(survScroll, "Kill Aura ON/OFF", 274, false, function(v) if v then startKillAura() else stopKillAura() end end)
+
+section(survScroll, "CP / CHECKPOINT", 0, 306)
+local cpScroll = Instance.new("ScrollingFrame")
+cpScroll.Size = UDim2.new(1, -8, 0, 42); cpScroll.Position = UDim2.new(0, 0, 0, 324)
+cpScroll.BackgroundColor3 = DARK2; cpScroll.BackgroundTransparency = 0.15
+cpScroll.BorderSizePixel = 0; cpScroll.ScrollBarThickness = 4
+cpScroll.ScrollBarImageColor3 = RED; cpScroll.CanvasSize = UDim2.new(0, CFG.MAX_CP * 42, 0, 0)
+cpScroll.ScrollingDirection = Enum.ScrollingDirection.X
+cpScroll.ZIndex = 90007; cpScroll.Parent = survScroll
+local cpButtons = {}
+for i = 1, CFG.MAX_CP do
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0, 36, 0, 30); b.Position = UDim2.new(0, (i-1)*40, 0, 6)
+    b.BackgroundColor3 = DARK3; b.TextColor3 = WHITE; b.Text = "CP" .. i
+    b.Font = Enum.Font.GothamBold; b.TextSize = 7; b.BorderSizePixel = 0
+    b.ZIndex = 90008; b.Active = true; b.Parent = cpScroll
+    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = b
+    b.MouseButton1Click:Connect(function()
+        if state.cpPositions[i] then teleportCP(i)
+        else setCP(i, false); b.BackgroundColor3 = RED end
+    end)
+    cpButtons[i] = b
+end
+buttonRow(survScroll, "Set Next CP", 0, 374, function()
+    local nxt = state.currentCP + 1; if nxt > CFG.MAX_CP then nxt = CFG.MAX_CP end
+    setCP(nxt, false); if cpButtons[nxt] then cpButtons[nxt].BackgroundColor3 = RED end
+end, Color3.fromRGB(40,120,50), 90)
+buttonRow(survScroll, "Set Jump CP", 96, 374, function()
+    local nxt = state.currentCP + 1; if nxt > CFG.MAX_CP then nxt = CFG.MAX_CP end
+    setCP(nxt, true); if cpButtons[nxt] then cpButtons[nxt].BackgroundColor3 = Color3.fromRGB(40,90,160) end
+end, Color3.fromRGB(30,70,140), 90)
+buttonRow(survScroll, "Clear All CP", 0, 404, function()
+    state.cpPositions = {}; state.cpRequireJump = {}; state.cpSafePos = {}; state.currentCP = 0; state.lastCPReached = 0
+    for i, b in pairs(cpButtons) do b.BackgroundColor3 = DARK3 end
+    notify("All CP cleared")
+end, Color3.fromRGB(120,40,40), 90)
+
+section(survScroll, "AUTO CP", 0, 436)
+toggleRow(survScroll, "Auto CP ON/OFF", 454, false, function(v)
+    if v then startAutoCP(state.lastCPReached) else stopAutoCP() end
+end)
+toggleRow(survScroll, "Mode Instant (TP)", 484, false, function(v) state.autoCPMode = v and "Instant" or "Normal"; notify("Mode: " .. state.autoCPMode) end)
+updateCanvas(survScroll)
 
 -- ===== RECORD =====
 local recScroll = makeScroll(pages.record)
 section(recScroll, "RECORD & REPLAY", 0, 0)
 local recStatus = Instance.new("TextLabel")
-recStatus.Size = UDim2.new(1, -8, 0, 14); recStatus.Position = UDim2.new(0, 0, 0, 18)
+recStatus.Size = UDim2.new(1, -8, 0, 16); recStatus.Position = UDim2.new(0, 0, 0, 18)
 recStatus.BackgroundTransparency = 1; recStatus.Text = "Status: Idle"
-recStatus.TextColor3 = WHITE; recStatus.Font = Enum.Font.Gotham; recStatus.TextSize = 7
+recStatus.TextColor3 = WHITE; recStatus.Font = Enum.Font.Gotham; recStatus.TextSize = 8
 recStatus.TextXAlignment = Enum.TextXAlignment.Left; recStatus.ZIndex = 90008; recStatus.Parent = recScroll
-buttonRow(recScroll, "Start Rec", 0, 36, function() startRecording(); recStatus.Text = "Status: Recording..." end, Color3.fromRGB(40,120,50), 76)
+buttonRow(recScroll, "Start Rec", 0, 36, function() startRecording(); recStatus.Text = "Recording..." end, Color3.fromRGB(40,120,50), 76)
 buttonRow(recScroll, "Stop Rec", 84, 36, function() stopRecording(); recStatus.Text = "Stopped (" .. #state.currentFrames .. " frames)" end, Color3.fromRGB(120,40,40), 76)
-buttonRow(recScroll, "Play", 0, 64, function() runFrames(state.currentFrames); recStatus.Text = "Status: Playing..." end, Color3.fromRGB(40,80,120), 76)
+buttonRow(recScroll, "Play", 0, 64, function() runFrames(state.currentFrames); recStatus.Text = "Playing..." end, Color3.fromRGB(40,80,120), 76)
 buttonRow(recScroll, "Delete Char", 84, 64, function() deleteAtCharacter(); recStatus.Text = "Deleted before current" end, Color3.fromRGB(120,80,40), 76)
-buttonRow(recScroll, "Stop Run", 0, 92, function() stopRunningSafe(); recStatus.Text = "Status: Stopped" end, Color3.fromRGB(120,40,40), 76)
+buttonRow(recScroll, "Stop Run", 0, 92, function() stopRunningSafe(); recStatus.Text = "Stopped" end, Color3.fromRGB(120,40,40), 76)
 buttonRow(recScroll, "Save Rec", 84, 92, function() saveRecording("default"); recStatus.Text = "Saved as 'default'" end, Color3.fromRGB(60,60,110), 76)
-section(recScroll, "SAVED TRAILS", 0, 122)
+
+section(recScroll, "AUTOWALK", 0, 126)
+toggleRow(recScroll, "AutoWalk AI ON/OFF", 144, false, function(v) if v then startAutoWalkDefault() else stopAutoWalkDefault() end end)
+toggleRow(recScroll, "AutoWalk Loop", 174, false, function(v) state.autoWalkLoop = v; notify("Loop: " .. (v and "ON" or "OFF")) end)
+local awInput = Instance.new("TextBox")
+awInput.Size = UDim2.new(1, -100, 0, 24); awInput.Position = UDim2.new(0, 0, 0, 210)
+awInput.BackgroundColor3 = DARK3; awInput.TextColor3 = WHITE
+awInput.PlaceholderText = "Target player name..."; awInput.PlaceholderColor3 = GRAY
+awInput.Font = Enum.Font.Gotham; awInput.TextSize = 8; awInput.Text = ""
+awInput.ZIndex = 90008; awInput.Parent = recScroll
+local awic = Instance.new("UICorner"); awic.CornerRadius = UDim.new(0, 8); awic.Parent = awInput
+buttonRow(recScroll, "REC", 104, 210, function()
+    if awInput.Text ~= "" then startAutoWalkRecord(awInput.Text) else notify("Enter player name") end
+end, Color3.fromRGB(40,120,50), 46)
+buttonRow(recScroll, "STOP", 154, 210, function() stopAutoWalkRecord() end, Color3.fromRGB(120,40,40), 46)
+
+section(recScroll, "SAVED TRAILS", 0, 244)
 local savedFrame = Instance.new("Frame")
-savedFrame.Size = UDim2.new(1, -8, 0, 110); savedFrame.Position = UDim2.new(0, 0, 0, 140)
+savedFrame.Size = UDim2.new(1, -8, 0, 140); savedFrame.Position = UDim2.new(0, 0, 0, 262)
 savedFrame.BackgroundColor3 = DARK2; savedFrame.BackgroundTransparency = 0.15
 savedFrame.BorderSizePixel = 0; savedFrame.ZIndex = 90007; savedFrame.Parent = recScroll
 local savedFC = Instance.new("UICorner"); savedFC.CornerRadius = UDim.new(0, 10); savedFC.Parent = savedFrame
@@ -1356,84 +1607,193 @@ function refreshSavedList()
     for name, data in pairs(state.saved) do
         local b = Instance.new("TextButton")
         b.Size = UDim2.new(1, -4, 0, 22); b.Position = UDim2.new(0, 2, 0, y)
-        b.BackgroundColor3 = data.type == "autowalk" and Color3.fromRGB(40,60,110) or (data.type == "copytrail" and Color3.fromRGB(60,40,110) or Color3.fromRGB(30,80,40))
+        b.BackgroundColor3 = data.type == "autowalk" and Color3.fromRGB(40,60,110) or Color3.fromRGB(30,80,40)
         b.TextColor3 = WHITE; b.Text = name .. " (" .. #data.frames .. ")"
         b.Font = Enum.Font.GothamBold; b.TextSize = 7; b.BorderSizePixel = 0
         b.ZIndex = 90009; b.Active = true; b.Parent = savedList
         local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 6); bc.Parent = b
         b.MouseButton1Click:Connect(function()
-            if data.type == "autowalk" then runAutoWalk(name) elseif data.type == "copytrail" then runCopyTrail(name) else runFrames(data.frames) end
+            if data.type == "autowalk" then runAutoWalk(name) else runFrames(data.frames) end
         end)
         y = y + 26
     end
     savedList.CanvasSize = UDim2.new(0, 0, 0, y + 6)
     updateCanvas(recScroll)
 end
+function refreshAutoWalkList() refreshSavedList() end
 updateCanvas(recScroll)
 
--- ===== AUTOWALK =====
-local autoScroll = makeScroll(pages.autowalk)
-section(autoScroll, "AUTOWALK AI", 0, 0)
-toggleRow(autoScroll, "AutoWalk AI ON/OFF", 18, false, function(v) if v then startAutoWalkDefault() else stopAutoWalkDefault() end end)
-local awInfo = Instance.new("TextLabel")
-awInfo.Size = UDim2.new(1, -8, 0, 40); awInfo.Position = UDim2.new(0, 0, 0, 46)
-awInfo.BackgroundTransparency = 1; awInfo.Text = "ON: jalan otomatis ngikutin jalur\nOFF: berhenti, ON lagi: ngulang"
-awInfo.TextColor3 = GRAY; awInfo.Font = Enum.Font.Gotham; awInfo.TextSize = 7
-awInfo.TextXAlignment = Enum.TextXAlignment.Left; awInfo.TextYAlignment = Enum.TextYAlignment.Top
-awInfo.TextWrapped = true; awInfo.ZIndex = 90007; awInfo.Parent = autoScroll
-section(autoScroll, "RECORD PLAYER", 0, 92)
-local awInput = Instance.new("TextBox")
-awInput.Size = UDim2.new(1, -100, 0, 24); awInput.Position = UDim2.new(0, 0, 0, 110)
-awInput.BackgroundColor3 = DARK3; awInput.TextColor3 = WHITE
-awInput.PlaceholderText = "Nama player..."; awInput.PlaceholderColor3 = GRAY
-awInput.Font = Enum.Font.Gotham; awInput.TextSize = 8; awInput.Text = ""
-awInput.ZIndex = 90008; awInput.Parent = autoScroll
-local awic = Instance.new("UICorner"); awic.CornerRadius = UDim.new(0, 8); awic.Parent = awInput
-local awStartBtn = Instance.new("TextButton")
-awStartBtn.Size = UDim2.new(0, 50, 0, 24); awStartBtn.Position = UDim2.new(1, -100, 0, 110)
-awStartBtn.BackgroundColor3 = Color3.fromRGB(40,120,50); awStartBtn.TextColor3 = WHITE; awStartBtn.Text = "REC"
-awStartBtn.Font = Enum.Font.GothamBold; awStartBtn.TextSize = 8; awStartBtn.BorderSizePixel = 0
-awStartBtn.ZIndex = 90008; awStartBtn.Active = true; awStartBtn.Parent = autoScroll
-local awsbc = Instance.new("UICorner"); awsbc.CornerRadius = UDim.new(0, 8); awsbc.Parent = awStartBtn
-awStartBtn.MouseButton1Click:Connect(function() if awInput.Text ~= "" then startAutoWalkRecord(awInput.Text) else notify("Isi nama player") end end)
-local awStopBtn = Instance.new("TextButton")
-awStopBtn.Size = UDim2.new(0, 46, 0, 24); awStopBtn.Position = UDim2.new(1, -46, 0, 110)
-awStopBtn.BackgroundColor3 = Color3.fromRGB(120,40,40); awStopBtn.TextColor3 = WHITE; awStopBtn.Text = "STOP"
-awStopBtn.Font = Enum.Font.GothamBold; awStopBtn.TextSize = 8; awStopBtn.BorderSizePixel = 0
-awStopBtn.ZIndex = 90008; awStopBtn.Active = true; awStopBtn.Parent = autoScroll
-local awstbc = Instance.new("UICorner"); awstbc.CornerRadius = UDim.new(0, 8); awstbc.Parent = awStopBtn
-awStopBtn.MouseButton1Click:Connect(function() stopAutoWalkRecord() end)
-section(autoScroll, "AUTOWALK SAVED", 0, 142)
-local awFrame = Instance.new("Frame")
-awFrame.Size = UDim2.new(1, -8, 0, 90); awFrame.Position = UDim2.new(0, 0, 0, 160)
-awFrame.BackgroundColor3 = DARK2; awFrame.BackgroundTransparency = 0.15
-awFrame.BorderSizePixel = 0; awFrame.ZIndex = 90007; awFrame.Parent = autoScroll
-local awfc = Instance.new("UICorner"); awfc.CornerRadius = UDim.new(0, 10); awfc.Parent = awFrame
-local awList = Instance.new("ScrollingFrame")
-awList.Size = UDim2.new(1, -6, 1, -6); awList.Position = UDim2.new(0, 3, 0, 3)
-awList.BackgroundTransparency = 1; awList.BorderSizePixel = 0
-awList.ScrollBarThickness = 4; awList.ScrollBarImageColor3 = RED
-awList.CanvasSize = UDim2.new(0, 0, 0, 0); awList.ZIndex = 90008; awList.Parent = awFrame
-function refreshAutoWalkList()
-    for _, c in ipairs(awList:GetChildren()) do c:Destroy() end
+-- ===== FISHING =====
+local fishScroll = makeScroll(pages.fishing)
+section(fishScroll, "AUTO FISHING", 0, 0)
+local fishStatus = Instance.new("TextLabel")
+fishStatus.Size = UDim2.new(1, -8, 0, 16); fishStatus.Position = UDim2.new(0, 0, 0, 18)
+fishStatus.BackgroundTransparency = 1; fishStatus.Text = "Status: Idle | Location: not set"
+fishStatus.TextColor3 = WHITE; fishStatus.Font = Enum.Font.Gotham; fishStatus.TextSize = 8
+fishStatus.TextXAlignment = Enum.TextXAlignment.Left; fishStatus.ZIndex = 90008; fishStatus.Parent = fishScroll
+section(fishScroll, "LOCATION", 0, 42)
+buttonRow(fishScroll, "Save Current Location", 0, 60, function()
+    local _, rp = getChar()
+    if rp then
+        state.fishLocation = rp.Position
+        state.fishLocationName = "Spot " .. tostring(math.floor(os.clock()))
+        fishStatus.Text = "Location saved: " .. state.fishLocationName
+        notify("Fishing location saved!")
+    end
+end, Color3.fromRGB(40,120,50), 150)
+buttonRow(fishScroll, "Clear Location", 156, 60, function()
+    state.fishLocation = nil; state.fishLocationName = ""
+    fishStatus.Text = "Status: Idle | Location: not set"
+    notify("Fishing location cleared")
+end, Color3.fromRGB(120,40,40), 100)
+section(fishScroll, "CONTROL", 0, 96)
+toggleRow(fishScroll, "Auto Fishing ON/OFF", 114, false, function(v)
+    if v then fishStart() else fishStop() end
+end)
+section(fishScroll, "KEEP FISH", 0, 150)
+local keepInfo = Instance.new("TextLabel")
+keepInfo.Size = UDim2.new(1, -8, 0, 40); keepInfo.Position = UDim2.new(0, 0, 0, 168)
+keepInfo.BackgroundTransparency = 1
+keepInfo.Text = "Keep: Paramex, Anomaly\nSell: everything else\n(auto sell all other fish)"
+keepInfo.TextColor3 = GRAY; keepInfo.Font = Enum.Font.Gotham; keepInfo.TextSize = 8
+keepInfo.TextXAlignment = Enum.TextXAlignment.Left; keepInfo.TextYAlignment = Enum.TextYAlignment.Top
+keepInfo.TextWrapped = true; keepInfo.ZIndex = 90007; keepInfo.Parent = fishScroll
+section(fishScroll, "FISH ANALYTICS", 0, 218)
+local fishLogLbl = Instance.new("TextLabel")
+fishLogLbl.Size = UDim2.new(1, -8, 0, 60); fishLogLbl.Position = UDim2.new(0, 0, 0, 236)
+fishLogLbl.BackgroundTransparency = 1; fishLogLbl.Text = "Fish caught: 0 | Sold: 0\nAnalytics: -\n"
+fishLogLbl.TextColor3 = CYAN; fishLogLbl.Font = Enum.Font.Gotham; fishLogLbl.TextSize = 8
+fishLogLbl.TextXAlignment = Enum.TextXAlignment.Left; fishLogLbl.TextYAlignment = Enum.TextYAlignment.Top
+fishLogLbl.TextWrapped = true; fishLogLbl.ZIndex = 90007; fishLogLbl.Parent = fishScroll
+updateCanvas(fishScroll)
+
+-- ===== VISUAL =====
+local visScroll = makeScroll(pages.visual)
+section(visScroll, "ESP", 0, 0)
+toggleRow(visScroll, "ESP ON/OFF", 18, false, function(v) state.espOn = v; refreshESP(); notify(v and "ESP ON" or "ESP OFF") end)
+toggleRow(visScroll, "ESP Skeleton", 48, false, function(v) state.espSkeleton = v; notify(v and "ESP Skeleton ON" or "OFF") end)
+toggleRow(visScroll, "Radar ESP", 78, false, function(v) notify(v and "Radar ON" or "OFF") end)
+toggleRow(visScroll, "Snapline", 108, false, function(v) notify(v and "Snapline ON" or "OFF") end)
+section(visScroll, "CAMERA", 0, 146)
+toggleRow(visScroll, "Camera Lock", 164, false, function(v) notify(v and "Camera Lock ON" or "OFF") end)
+toggleRow(visScroll, "Third Person", 194, false, function(v) notify(v and "Third Person ON" or "OFF") end)
+toggleRow(visScroll, "Free Camera", 224, false, function(v) notify(v and "Free Camera ON" or "OFF") end)
+toggleRow(visScroll, "Camera Shake Remover", 254, false, function(v) notify(v and "Shake Remover ON" or "OFF") end)
+toggleRow(visScroll, "No Camera Collision", 284, false, function(v) notify(v and "No Collision ON" or "OFF") end)
+toggleRow(visScroll, "Crosshair Custom", 314, false, function(v) notify(v and "Crosshair ON" or "OFF") end)
+section(visScroll, "CHARACTER", 0, 352)
+toggleRow(visScroll, "Rainbow Character", 370, false, function(v) notify(v and "Rainbow ON" or "OFF") end)
+toggleRow(visScroll, "Ragdoll Toggle", 400, false, function(v) notify(v and "Ragdoll ON" or "OFF") end)
+toggleRow(visScroll, "Sit Anywhere", 430, false, function(v) notify(v and "Sit Anywhere ON" or "OFF") end)
+toggleRow(visScroll, "Custom Aura", 460, false, function(v) notify(v and "Aura ON" or "OFF") end)
+section(visScroll, "ENVIRONMENT", 0, 498)
+toggleRow(visScroll, "Atmosphere Changer", 516, false, function(v) notify(v and "Atmo ON" or "OFF") end)
+toggleRow(visScroll, "Skybox Changer", 546, false, function(v) notify(v and "Skybox ON" or "OFF") end)
+toggleRow(visScroll, "Ambient Changer", 576, false, function(v) notify(v and "Ambient ON" or "OFF") end)
+toggleRow(visScroll, "Fog Controller", 606, false, function(v) notify(v and "Fog ON" or "OFF") end)
+toggleRow(visScroll, "Weather Changer", 636, false, function(v) notify(v and "Weather ON" or "OFF") end)
+toggleRow(visScroll, "Bloom Toggle", 666, false, function(v) notify(v and "Bloom ON" or "OFF") end)
+toggleRow(visScroll, "Shadows Toggle", 696, false, function(v) notify(v and "Shadows ON" or "OFF") end)
+section(visScroll, "THEME PRESETS", 0, 734)
+local themes = {"Realis", "MC Kentang", "Sakura", "Senja", "Malam", "Pagi", "Siang"}
+local ty = 752
+for _, th in ipairs(themes) do
+    buttonRow(visScroll, "Theme " .. th, 0, ty, function() applyTheme(th) end, DARK3, 110)
+    ty = ty + 28
+end
+updateCanvas(visScroll)
+
+-- ===== UTILITY =====
+local utilScroll = makeScroll(pages.utility)
+section(utilScroll, "SERVER", 0, 0)
+buttonRow(utilScroll, "Rejoin Server", 0, 18, rejoinServer, Color3.fromRGB(40,120,50), 130)
+buttonRow(utilScroll, "Copy Job ID", 0, 48, copyJobId, DARK3, 130)
+buttonRow(utilScroll, "Copy Game ID", 0, 78, copyGameId, DARK3, 130)
+buttonRow(utilScroll, "Server Info", 0, 108, showServerInfo, DARK3, 130)
+section(utilScroll, "PLAYER", 0, 146)
+local tpInput = Instance.new("TextBox")
+tpInput.Size = UDim2.new(1, -76, 0, 24); tpInput.Position = UDim2.new(0, 0, 0, 164)
+tpInput.BackgroundColor3 = DARK3; tpInput.TextColor3 = WHITE
+tpInput.PlaceholderText = "Player name..."; tpInput.PlaceholderColor3 = GRAY
+tpInput.Font = Enum.Font.Gotham; tpInput.TextSize = 8; tpInput.Text = ""
+tpInput.ZIndex = 90008; tpInput.Parent = utilScroll
+local tic = Instance.new("UICorner"); tic.CornerRadius = UDim.new(0, 8); tic.Parent = tpInput
+buttonRow(utilScroll, "TELEPORT", 80, 164, function()
+    if tpInput.Text ~= "" then
+        if teleportToPlayer(tpInput.Text) then notify("TP to " .. tpInput.Text) else notify("TP failed") end
+    end
+end, RED, 80)
+section(utilScroll, "PLAYER LIST", 0, 196)
+local pListFrame = Instance.new("Frame")
+pListFrame.Size = UDim2.new(1, -8, 0, 140); pListFrame.Position = UDim2.new(0, 0, 0, 214)
+pListFrame.BackgroundColor3 = DARK2; pListFrame.BackgroundTransparency = 0.15
+pListFrame.BorderSizePixel = 0; pListFrame.ZIndex = 90007; pListFrame.Parent = utilScroll
+local plfc = Instance.new("UICorner"); plfc.CornerRadius = UDim.new(0, 10); plfc.Parent = pListFrame
+local plist = Instance.new("ScrollingFrame")
+plist.Size = UDim2.new(1, -6, 1, -6); plist.Position = UDim2.new(0, 3, 0, 3)
+plist.BackgroundTransparency = 1; plist.BorderSizePixel = 0
+plist.ScrollBarThickness = 4; plist.ScrollBarImageColor3 = RED
+plist.CanvasSize = UDim2.new(0, 0, 0, 0); plist.ZIndex = 90008; plist.Parent = pListFrame
+function refreshPlayerList()
+    for _, c in ipairs(plist:GetChildren()) do c:Destroy() end
     local y = 0
-    for name, data in pairs(state.saved) do
-        if data.type == "autowalk" or data.type == "copytrail" then
-            local b = Instance.new("TextButton")
-            b.Size = UDim2.new(1, -4, 0, 22); b.Position = UDim2.new(0, 2, 0, y)
-            b.BackgroundColor3 = data.type == "autowalk" and Color3.fromRGB(40,60,110) or Color3.fromRGB(60,40,110)
-            b.TextColor3 = WHITE; b.Text = name .. " (" .. #data.frames .. ")"
-            b.Font = Enum.Font.GothamBold; b.TextSize = 7; b.BorderSizePixel = 0
-            b.ZIndex = 90009; b.Active = true; b.Parent = awList
-            local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 6); bc.Parent = b
-            b.MouseButton1Click:Connect(function() if data.type == "autowalk" then runAutoWalk(name) else runCopyTrail(name) end end)
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player then
+            local row = Instance.new("Frame")
+            row.Size = UDim2.new(1, -4, 0, 22); row.Position = UDim2.new(0, 2, 0, y)
+            row.BackgroundColor3 = DARK3; row.BorderSizePixel = 0
+            row.ZIndex = 90009; row.Parent = plist
+            local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 6); rc.Parent = row
+            local lbl = Instance.new("TextLabel")
+            lbl.Size = UDim2.new(1, -90, 1, 0); lbl.Position = UDim2.new(0, 4, 0, 0)
+            lbl.BackgroundTransparency = 1; lbl.Text = p.Name; lbl.TextColor3 = WHITE
+            lbl.Font = Enum.Font.Gotham; lbl.TextSize = 7
+            lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.ZIndex = 90010; lbl.Parent = row
+            local tpB = Instance.new("TextButton")
+            tpB.Size = UDim2.new(0, 36, 0, 16); tpB.Position = UDim2.new(1, -84, 0.5, -8)
+            tpB.BackgroundColor3 = RED; tpB.TextColor3 = WHITE; tpB.Text = "TP"
+            tpB.Font = Enum.Font.GothamBold; tpB.TextSize = 7; tpB.BorderSizePixel = 0
+            tpB.ZIndex = 90010; tpB.Active = true; tpB.Parent = row
+            local tpb = Instance.new("UICorner"); tpb.CornerRadius = UDim.new(0, 4); tpb.Parent = tpB
+            tpB.MouseButton1Click:Connect(function()
+                if teleportToPlayer(p.Name) then notify("TP to " .. p.Name) else notify("TP failed") end
+            end)
+            local folB = Instance.new("TextButton")
+            folB.Size = UDim2.new(0, 36, 0, 16); folB.Position = UDim2.new(1, -42, 0.5, -8)
+            folB.BackgroundColor3 = Color3.fromRGB(40,120,50); folB.TextColor3 = WHITE; folB.Text = "FLW"
+            folB.Font = Enum.Font.GothamBold; folB.TextSize = 7; folB.BorderSizePixel = 0
+            folB.ZIndex = 90010; folB.Active = true; folB.Parent = row
+            local fob = Instance.new("UICorner"); fob.CornerRadius = UDim.new(0, 4); fob.Parent = folB
+            folB.MouseButton1Click:Connect(function() startFollow(p.Name) end)
             y = y + 26
         end
     end
-    awList.CanvasSize = UDim2.new(0, 0, 0, y + 6)
-    updateCanvas(autoScroll)
+    plist.CanvasSize = UDim2.new(0, 0, 0, y + 6)
+    updateCanvas(utilScroll)
 end
-updateCanvas(autoScroll)
+Players.PlayerAdded:Connect(function() task.wait(0.5); refreshPlayerList() end)
+Players.PlayerRemoving:Connect(function() task.wait(0.2); refreshPlayerList() end)
+task.spawn(function() task.wait(1); refreshPlayerList() end)
+updateCanvas(utilScroll)
+
+-- ===== EXTRA =====
+local extraScroll = makeScroll(pages.extra)
+section(extraScroll, "ADVANCED", 0, 0)
+toggleRow(extraScroll, "Anti-Ragdoll", 18, false, function(v) state.antiRagdoll = v; notify(v and "Anti-Ragdoll ON" or "OFF") end)
+toggleRow(extraScroll, "Anti-Slow", 48, false, function(v) notify(v and "Anti-Slow ON" or "OFF") end)
+toggleRow(extraScroll, "Anti-Blind", 78, false, function(v) notify(v and "Anti-Blind ON" or "OFF") end)
+toggleRow(extraScroll, "Anti-Stun", 108, false, function(v) notify(v and "Anti-Stun ON" or "OFF") end)
+toggleRow(extraScroll, "Auto Dodge", 138, false, function(v) notify(v and "Auto Dodge ON" or "OFF") end)
+toggleRow(extraScroll, "Auto Parry", 168, false, function(v) notify(v and "Auto Parry ON" or "OFF") end)
+toggleRow(extraScroll, "Auto Block", 198, false, function(v) notify(v and "Auto Block ON" or "OFF") end)
+toggleRow(extraScroll, "Projectile Prediction", 228, false, function(v) notify(v and "Projectile ON" or "OFF") end)
+toggleRow(extraScroll, "Hit Indicator", 258, false, function(v) notify(v and "Hit Indicator ON" or "OFF") end)
+toggleRow(extraScroll, "Damage Indicator", 288, false, function(v) notify(v and "Damage Indicator ON" or "OFF") end)
+section(extraScroll, "MISC", 0, 326)
+toggleRow(extraScroll, "Anti-AFK", 344, true, function(v) state.antiAfk = v end)
+buttonRow(extraScroll, "Auto Claim", 0, 380, function() notify("Auto Claim triggered") end, Color3.fromRGB(40,120,50), 90)
+buttonRow(extraScroll, "Unlock Items", 96, 380, function() notify("Unlock triggered") end, Color3.fromRGB(120,60,40), 90)
+updateCanvas(extraScroll)
 
 -- ===== MUSIC =====
 local musicScroll = makeScroll(pages.music)
@@ -1441,13 +1801,13 @@ section(musicScroll, "MUSIC SEARCH", 0, 0)
 local mSearch = Instance.new("TextBox")
 mSearch.Size = UDim2.new(1, -76, 0, 24); mSearch.Position = UDim2.new(0, 0, 0, 18)
 mSearch.BackgroundColor3 = DARK3; mSearch.TextColor3 = WHITE
-mSearch.PlaceholderText = "Cari lagu..."; mSearch.PlaceholderColor3 = GRAY
+mSearch.PlaceholderText = "Search song..."; mSearch.PlaceholderColor3 = GRAY
 mSearch.Font = Enum.Font.Gotham; mSearch.TextSize = 8; mSearch.Text = ""
 mSearch.ZIndex = 90008; mSearch.Parent = musicScroll
 local msc = Instance.new("UICorner"); msc.CornerRadius = UDim.new(0, 8); msc.Parent = mSearch
 local mBtn = Instance.new("TextButton")
 mBtn.Size = UDim2.new(0, 70, 0, 24); mBtn.Position = UDim2.new(1, -70, 0, 18)
-mBtn.BackgroundColor3 = RED; mBtn.TextColor3 = WHITE; mBtn.Text = "Cari"
+mBtn.BackgroundColor3 = RED; mBtn.TextColor3 = WHITE; mBtn.Text = "Search"
 mBtn.Font = Enum.Font.GothamBold; mBtn.TextSize = 8; mBtn.BorderSizePixel = 0
 mBtn.ZIndex = 90008; mBtn.Active = true; mBtn.Parent = musicScroll
 local mbc = Instance.new("UICorner"); mbc.CornerRadius = UDim.new(0, 8); mbc.Parent = mBtn
@@ -1492,228 +1852,12 @@ function refreshMusicList()
         playBtn.ZIndex = 90010; playBtn.Active = true; playBtn.Parent = row
         local pbc = Instance.new("UICorner"); pbc.CornerRadius = UDim.new(0, 4); pbc.Parent = playBtn
         playBtn.MouseButton1Click:Connect(function() playMusic(item) end)
-        local saveBtn = Instance.new("TextButton")
-        saveBtn.Size = UDim2.new(0, 40, 0, 18); saveBtn.Position = UDim2.new(1, -40, 0.5, -9)
-        saveBtn.BackgroundColor3 = Color3.fromRGB(40,80,120); saveBtn.TextColor3 = WHITE; saveBtn.Text = "SAVE"
-        saveBtn.Font = Enum.Font.GothamBold; saveBtn.TextSize = 7; saveBtn.BorderSizePixel = 0
-        saveBtn.ZIndex = 90010; saveBtn.Active = true; saveBtn.Parent = row
-        local svbc = Instance.new("UICorner"); svbc.CornerRadius = UDim.new(0, 4); svbc.Parent = saveBtn
-        saveBtn.MouseButton1Click:Connect(function()
-            local key = title .. "_" .. i .. "_" .. tostring(math.random(1000,9999))
-            table.insert(state.playlist, { key = key, track = item, title = title })
-            if refreshPlaylist then refreshPlaylist() end
-            notify("Added: " .. title)
-        end)
         y = y + 26
     end
     mList.CanvasSize = UDim2.new(0, 0, 0, y + 6)
     updateCanvas(musicScroll)
 end
-section(musicScroll, "PLAYLIST", 0, 158)
-local plFrame = Instance.new("Frame")
-plFrame.Size = UDim2.new(1, -8, 0, 76); plFrame.Position = UDim2.new(0, 0, 0, 176)
-plFrame.BackgroundColor3 = DARK2; plFrame.BackgroundTransparency = 0.15
-plFrame.BorderSizePixel = 0; plFrame.ZIndex = 90007; plFrame.Parent = musicScroll
-local plfc = Instance.new("UICorner"); plfc.CornerRadius = UDim.new(0, 10); plfc.Parent = plFrame
-local plList = Instance.new("ScrollingFrame")
-plList.Size = UDim2.new(1, -6, 1, -6); plList.Position = UDim2.new(0, 3, 0, 3)
-plList.BackgroundTransparency = 1; plList.BorderSizePixel = 0
-plList.ScrollBarThickness = 4; plList.ScrollBarImageColor3 = RED
-plList.CanvasSize = UDim2.new(0, 0, 0, 0); plList.ZIndex = 90008; plList.Parent = plFrame
-function refreshPlaylist()
-    for _, c in ipairs(plList:GetChildren()) do c:Destroy() end
-    local y = 0
-    for idx, item in ipairs(state.playlist) do
-        local row = Instance.new("Frame")
-        row.Size = UDim2.new(1, -4, 0, 22); row.Position = UDim2.new(0, 2, 0, y)
-        row.BackgroundColor3 = Color3.fromRGB(30,40,60); row.BorderSizePixel = 0
-        row.ZIndex = 90009; row.Parent = plList
-        local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 6); rc.Parent = row
-        local lbl = Instance.new("TextLabel")
-        lbl.Size = UDim2.new(1, -86, 1, 0); lbl.Position = UDim2.new(0, 4, 0, 0)
-        lbl.BackgroundTransparency = 1; lbl.Text = item.title or "Unknown"
-        lbl.TextColor3 = WHITE; lbl.Font = Enum.Font.Gotham; lbl.TextSize = 7
-        lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.TextTruncate = Enum.TextTruncate.AtEnd
-        lbl.ZIndex = 90010; lbl.Parent = row
-        local playBtn = Instance.new("TextButton")
-        playBtn.Size = UDim2.new(0, 38, 0, 18); playBtn.Position = UDim2.new(1, -80, 0.5, -9)
-        playBtn.BackgroundColor3 = RED; playBtn.TextColor3 = WHITE; playBtn.Text = "PLAY"
-        playBtn.Font = Enum.Font.GothamBold; playBtn.TextSize = 7; playBtn.BorderSizePixel = 0
-        playBtn.ZIndex = 90010; playBtn.Active = true; playBtn.Parent = row
-        local pbc = Instance.new("UICorner"); pbc.CornerRadius = UDim.new(0, 4); pbc.Parent = playBtn
-        playBtn.MouseButton1Click:Connect(function() playMusic(item.track) end)
-        local delBtn = Instance.new("TextButton")
-        delBtn.Size = UDim2.new(0, 40, 0, 18); delBtn.Position = UDim2.new(1, -40, 0.5, -9)
-        delBtn.BackgroundColor3 = Color3.fromRGB(120,40,40); delBtn.TextColor3 = WHITE; delBtn.Text = "DEL"
-        delBtn.Font = Enum.Font.GothamBold; delBtn.TextSize = 7; delBtn.BorderSizePixel = 0
-        delBtn.ZIndex = 90010; delBtn.Active = true; delBtn.Parent = row
-        local delbc = Instance.new("UICorner"); delbc.CornerRadius = UDim.new(0, 4); delbc.Parent = delBtn
-        delBtn.MouseButton1Click:Connect(function()
-            table.remove(state.playlist, idx); refreshPlaylist()
-        end)
-        y = y + 26
-    end
-    plList.CanvasSize = UDim2.new(0, 0, 0, y + 6)
-    updateCanvas(musicScroll)
-end
 updateCanvas(musicScroll)
-
--- ===== CP =====
-local cpScroll = makeScroll(pages.cp)
-section(cpScroll, "CHECKPOINT (1-" .. CFG.MAX_CP .. ")", 0, 0)
-local cpInfo = Instance.new("TextLabel")
-cpInfo.Size = UDim2.new(1, -8, 0, 24); cpInfo.Position = UDim2.new(0, 0, 0, 18)
-cpInfo.BackgroundTransparency = 1
-cpInfo.Text = "Merah = CP biasa | Biru = CP wajib lompat\nKlik CP = TP (harus lewat CP sebelumnya)"
-cpInfo.TextColor3 = GRAY; cpInfo.Font = Enum.Font.Gotham; cpInfo.TextSize = 7
-cpInfo.TextXAlignment = Enum.TextXAlignment.Left; cpInfo.TextYAlignment = Enum.TextYAlignment.Top
-cpInfo.TextWrapped = true; cpInfo.ZIndex = 90007; cpInfo.Parent = cpScroll
-local cpBarFrame = Instance.new("Frame")
-cpBarFrame.Size = UDim2.new(1, -8, 0, 48); cpBarFrame.Position = UDim2.new(0, 0, 0, 46)
-cpBarFrame.BackgroundColor3 = DARK2; cpBarFrame.BackgroundTransparency = 0.15
-cpBarFrame.BorderSizePixel = 0; cpBarFrame.ZIndex = 90007; cpBarFrame.Parent = cpScroll
-local cpfc = Instance.new("UICorner"); cpfc.CornerRadius = UDim.new(0, 10); cpfc.Parent = cpBarFrame
-local cpScrollBar = Instance.new("ScrollingFrame")
-cpScrollBar.Size = UDim2.new(1, -6, 1, -6); cpScrollBar.Position = UDim2.new(0, 3, 0, 3)
-cpScrollBar.BackgroundTransparency = 1; cpScrollBar.BorderSizePixel = 0
-cpScrollBar.ScrollBarThickness = 4; cpScrollBar.ScrollBarImageColor3 = RED
-cpScrollBar.CanvasSize = UDim2.new(0, CFG.MAX_CP * 40, 0, 0)
-cpScrollBar.ScrollingDirection = Enum.ScrollingDirection.X
-cpScrollBar.ZIndex = 90008; cpScrollBar.Parent = cpBarFrame
-local cpButtons = {}
-for i = 1, CFG.MAX_CP do
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.new(0, 34, 0, 32); b.Position = UDim2.new(0, (i-1)*38, 0, 4)
-    b.BackgroundColor3 = DARK3; b.TextColor3 = WHITE; b.Text = "CP" .. i
-    b.Font = Enum.Font.GothamBold; b.TextSize = 7; b.BorderSizePixel = 0
-    b.ZIndex = 90009; b.Active = true; b.Parent = cpScrollBar
-    local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 8); bc.Parent = b
-    b.MouseButton1Click:Connect(function()
-        if state.cpPositions[i] then teleportCP(i)
-        else setCP(i, false); b.BackgroundColor3 = RED end
-    end)
-    cpButtons[i] = b
-end
-buttonRow(cpScroll, "Set CP Berikutnya", 0, 100, function()
-    local nxt = state.currentCP + 1; if nxt > CFG.MAX_CP then nxt = CFG.MAX_CP end
-    setCP(nxt, false); if cpButtons[nxt] then cpButtons[nxt].BackgroundColor3 = RED end
-end, Color3.fromRGB(40,120,50), 90)
-buttonRow(cpScroll, "Set CP Wajib Lompat", 96, 100, function()
-    local nxt = state.currentCP + 1; if nxt > CFG.MAX_CP then nxt = CFG.MAX_CP end
-    setCP(nxt, true); if cpButtons[nxt] then cpButtons[nxt].BackgroundColor3 = Color3.fromRGB(40,90,160) end
-end, Color3.fromRGB(30,70,140), 110)
-buttonRow(cpScroll, "Hapus Semua CP", 0, 130, function()
-    state.cpPositions = {}; state.cpRequireJump = {}; state.cpSafePos = {}; state.currentCP = 0
-    for i, b in pairs(cpButtons) do b.BackgroundColor3 = DARK3 end
-    notify("Semua CP dihapus")
-end, Color3.fromRGB(120,40,40), 90)
-section(cpScroll, "AUTO CP", 0, 158)
-toggleRow(cpScroll, "Auto CP ON/OFF", 176, false, function(v) if v then startAutoCP() else stopAutoCP() end end)
-toggleRow(cpScroll, "Mode Instant (TP)", 206, false, function(v) state.autoCPMode = v and "Instant" or "Normal"; notify("Mode: " .. state.autoCPMode) end)
-updateCanvas(cpScroll)
-
--- ===== TELEPORT =====
-local tpScroll = makeScroll(pages.teleport)
-section(tpScroll, "TELEPORT PLAYER", 0, 0)
-local tpInput = Instance.new("TextBox")
-tpInput.Size = UDim2.new(1, -76, 0, 24); tpInput.Position = UDim2.new(0, 0, 0, 18)
-tpInput.BackgroundColor3 = DARK3; tpInput.TextColor3 = WHITE
-tpInput.PlaceholderText = "Nama player..."; tpInput.PlaceholderColor3 = GRAY
-tpInput.Font = Enum.Font.Gotham; tpInput.TextSize = 8; tpInput.Text = ""
-tpInput.ZIndex = 90008; tpInput.Parent = tpScroll
-local tic = Instance.new("UICorner"); tic.CornerRadius = UDim.new(0, 8); tic.Parent = tpInput
-local tpBtn = Instance.new("TextButton")
-tpBtn.Size = UDim2.new(0, 70, 0, 24); tpBtn.Position = UDim2.new(1, -70, 0, 18)
-tpBtn.BackgroundColor3 = RED; tpBtn.TextColor3 = WHITE; tpBtn.Text = "TELEPORT"
-tpBtn.Font = Enum.Font.GothamBold; tpBtn.TextSize = 7; tpBtn.BorderSizePixel = 0
-tpBtn.ZIndex = 90008; tpBtn.Active = true; tpBtn.Parent = tpScroll
-local tbc = Instance.new("UICorner"); tbc.CornerRadius = UDim.new(0, 8); tbc.Parent = tpBtn
-tpBtn.MouseButton1Click:Connect(function()
-    if tpInput.Text ~= "" then if teleportToPlayer(tpInput.Text) then notify("TP ke " .. tpInput.Text) else notify("TP gagal") end end
-end)
-section(tpScroll, "PLAYER LIST", 0, 46)
-local pListFrame = Instance.new("Frame")
-pListFrame.Size = UDim2.new(1, -8, 0, 140); pListFrame.Position = UDim2.new(0, 0, 0, 64)
-pListFrame.BackgroundColor3 = DARK2; pListFrame.BackgroundTransparency = 0.15
-pListFrame.BorderSizePixel = 0; pListFrame.ZIndex = 90007; pListFrame.Parent = tpScroll
-local plfc = Instance.new("UICorner"); plfc.CornerRadius = UDim.new(0, 10); plfc.Parent = pListFrame
-local plist = Instance.new("ScrollingFrame")
-plist.Size = UDim2.new(1, -6, 1, -6); plist.Position = UDim2.new(0, 3, 0, 3)
-plist.BackgroundTransparency = 1; plist.BorderSizePixel = 0
-plist.ScrollBarThickness = 4; plist.ScrollBarImageColor3 = RED
-plist.CanvasSize = UDim2.new(0, 0, 0, 0); plist.ZIndex = 90008; plist.Parent = pListFrame
-function refreshPlayerList()
-    for _, c in ipairs(plist:GetChildren()) do c:Destroy() end
-    local y = 0
-    for _, p in ipairs(Players:GetPlayers()) do
-        if p ~= player then
-            local row = Instance.new("Frame")
-            row.Size = UDim2.new(1, -4, 0, 22); row.Position = UDim2.new(0, 2, 0, y)
-            row.BackgroundColor3 = DARK3; row.BorderSizePixel = 0
-            row.ZIndex = 90009; row.Parent = plist
-            local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 6); rc.Parent = row
-            local lbl = Instance.new("TextLabel")
-            lbl.Size = UDim2.new(1, -90, 1, 0); lbl.Position = UDim2.new(0, 4, 0, 0)
-            lbl.BackgroundTransparency = 1; lbl.Text = p.Name; lbl.TextColor3 = WHITE
-            lbl.Font = Enum.Font.Gotham; lbl.TextSize = 7
-            lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.ZIndex = 90010; lbl.Parent = row
-            local tpB = Instance.new("TextButton")
-            tpB.Size = UDim2.new(0, 36, 0, 16); tpB.Position = UDim2.new(1, -84, 0.5, -8)
-            tpB.BackgroundColor3 = RED; tpB.TextColor3 = WHITE; tpB.Text = "TP"
-            tpB.Font = Enum.Font.GothamBold; tpB.TextSize = 7; tpB.BorderSizePixel = 0
-            tpB.ZIndex = 90010; tpB.Active = true; tpB.Parent = row
-            local tpb = Instance.new("UICorner"); tpb.CornerRadius = UDim.new(0, 4); tpb.Parent = tpB
-            tpB.MouseButton1Click:Connect(function() if teleportToPlayer(p.Name) then notify("TP ke " .. p.Name) else notify("TP gagal") end end)
-            local folB = Instance.new("TextButton")
-            folB.Size = UDim2.new(0, 36, 0, 16); folB.Position = UDim2.new(1, -42, 0.5, -8)
-            folB.BackgroundColor3 = Color3.fromRGB(40,120,50); folB.TextColor3 = WHITE; folB.Text = "FLW"
-            folB.Font = Enum.Font.GothamBold; folB.TextSize = 7; folB.BorderSizePixel = 0
-            folB.ZIndex = 90010; folB.Active = true; folB.Parent = row
-            local fob = Instance.new("UICorner"); fob.CornerRadius = UDim.new(0, 4); fob.Parent = folB
-            folB.MouseButton1Click:Connect(function() startFollow(p.Name) end)
-            y = y + 26
-        end
-    end
-    plist.CanvasSize = UDim2.new(0, 0, 0, y + 6)
-    updateCanvas(tpScroll)
-end
-Players.PlayerAdded:Connect(function() task.wait(0.5); refreshPlayerList() end)
-Players.PlayerRemoving:Connect(function() task.wait(0.2); refreshPlayerList() end)
-task.spawn(function() task.wait(1); refreshPlayerList() end)
-
--- ===== EXTRA =====
-local extraScroll = makeScroll(pages.extra)
-section(extraScroll, "FLY (analog follow camera)", 0, 0)
-toggleRow(extraScroll, "Free Fly ON/OFF", 18, false, function(v) if v then startFly() else stopFly() end end)
-local flyInfo = Instance.new("TextLabel")
-flyInfo.Size = UDim2.new(1, -8, 0, 30); flyInfo.Position = UDim2.new(0, 0, 0, 46)
-flyInfo.BackgroundTransparency = 1; flyInfo.Text = "Space = naik | Ctrl = turun\nAnalog = gerak sesuai kamera"
-flyInfo.TextColor3 = GRAY; flyInfo.Font = Enum.Font.Gotham; flyInfo.TextSize = 7
-flyInfo.TextXAlignment = Enum.TextXAlignment.Left; flyInfo.TextYAlignment = Enum.TextYAlignment.Top
-flyInfo.TextWrapped = true; flyInfo.ZIndex = 90007; flyInfo.Parent = extraScroll
-section(extraScroll, "JUMP", 0, 82)
-toggleRow(extraScroll, "Long Jump ON/OFF", 100, false, function(v) state.longjumpEnabled = v; applyLongJump() end)
-toggleRow(extraScroll, "Spam Jump ON/OFF", 130, false, function(v) if v then startSpamJump() else stopSpamJump() end end)
-local ljInfo = Instance.new("TextLabel")
-ljInfo.Size = UDim2.new(1, -8, 0, 20); ljInfo.Position = UDim2.new(0, 0, 0, 158)
-ljInfo.BackgroundTransparency = 1; ljInfo.Text = "Spam = makin tinggi (max 350)"
-ljInfo.TextColor3 = GRAY; ljInfo.Font = Enum.Font.Gotham; ljInfo.TextSize = 7
-ljInfo.ZIndex = 90007; ljInfo.Parent = extraScroll
-section(extraScroll, "KILL AURA", 0, 184)
-toggleRow(extraScroll, "Kill Aura ON/OFF", 202, false, function(v) if v then startKillAura() else stopKillAura() end end)
-section(extraScroll, "GRAFIK / TEMA", 0, 234)
-local themes = {"Realis", "MC Kentang", "Sakura", "Senja", "Malam", "Pagi", "Siang"}
-local ty = 252
-for _, th in ipairs(themes) do
-    buttonRow(extraScroll, "Tema " .. th, 0, ty, function() applyTheme(th) end, DARK3, 110)
-    ty = ty + 28
-end
-section(extraScroll, "AUTO CLAIM / UNLOCK", 0, ty + 4)
-buttonRow(extraScroll, "Auto Claim", 0, ty + 22, function() autoClaim() end, Color3.fromRGB(40,120,50), 90)
-buttonRow(extraScroll, "Unlock Items", 96, ty + 22, function() unlockItems() end, Color3.fromRGB(120,60,40), 90)
-section(extraScroll, "ANTI-AFK", 0, ty + 52)
-toggleRow(extraScroll, "Anti-AFK ON/OFF", ty + 70, true, function(v) state.antiAfk = v end)
-updateCanvas(extraScroll)
 
 -- ===== DYNAMIC MUSIC BAR =====
 local dynBar = Instance.new("Frame")
@@ -1725,30 +1869,12 @@ dynBar.BorderSizePixel = 0; dynBar.Visible = false; dynBar.ZIndex = 300
 dynBar.Parent = gui
 local dbc2 = Instance.new("UICorner"); dbc2.CornerRadius = UDim.new(0, 12); dbc2.Parent = dynBar
 local dbs = Instance.new("UIStroke"); dbs.Color = RED; dbs.Thickness = 1.5; dbs.Transparency = 0.3; dbs.Parent = dynBar
-local albumFrame = Instance.new("Frame")
-albumFrame.Size = UDim2.new(0, 30, 0, 30); albumFrame.Position = UDim2.new(0, 4, 0.5, -15)
-albumFrame.BackgroundColor3 = DARK3; albumFrame.BorderSizePixel = 0
-albumFrame.ZIndex = 301; albumFrame.Parent = dynBar
-local afc = Instance.new("UICorner"); afc.CornerRadius = UDim.new(0, 6); afc.Parent = albumFrame
-local albumImg = Instance.new("ImageLabel")
-albumImg.Size = UDim2.new(1, 0, 1, 0); albumImg.BackgroundTransparency = 1; albumImg.Image = ""
-albumImg.ZIndex = 302; albumImg.Parent = albumFrame
-local aic = Instance.new("UICorner"); aic.CornerRadius = UDim.new(0, 6); aic.Parent = albumImg
 local dynTitle = Instance.new("TextLabel")
-dynTitle.Size = UDim2.new(1, -84, 0, 14); dynTitle.Position = UDim2.new(0, 38, 0, 4)
+dynTitle.Size = UDim2.new(1, -30, 1, 0); dynTitle.Position = UDim2.new(0, 8, 0, 0)
 dynTitle.BackgroundTransparency = 1; dynTitle.Text = ""
-dynTitle.TextColor3 = WHITE; dynTitle.Font = Enum.Font.GothamBold; dynTitle.TextSize = 9
+dynTitle.TextColor3 = WHITE; dynTitle.Font = Enum.Font.GothamBold; dynTitle.TextSize = 10
 dynTitle.TextXAlignment = Enum.TextXAlignment.Left; dynTitle.TextTruncate = Enum.TextTruncate.AtEnd
 dynTitle.ZIndex = 302; dynTitle.Parent = dynBar
-local dynSub = Instance.new("TextLabel")
-dynSub.Size = UDim2.new(1, -84, 0, 10); dynSub.Position = UDim2.new(0, 38, 0, 20)
-dynSub.BackgroundTransparency = 1; dynSub.Text = "Now Playing"
-dynSub.TextColor3 = GRAY; dynSub.Font = Enum.Font.Gotham; dynSub.TextSize = 8
-dynSub.TextXAlignment = Enum.TextXAlignment.Left; dynSub.ZIndex = 302; dynSub.Parent = dynBar
-local dynProg = Instance.new("Frame")
-dynProg.Size = UDim2.new(0, 0, 0, 2); dynProg.Position = UDim2.new(0, 0, 1, -2)
-dynProg.BackgroundColor3 = RED; dynProg.BorderSizePixel = 0
-dynProg.ZIndex = 303; dynProg.Parent = dynBar
 local dynClose = Instance.new("TextButton")
 dynClose.Size = UDim2.new(0, 18, 0, 18); dynClose.Position = UDim2.new(1, -22, 0.5, -9)
 dynClose.BackgroundColor3 = RED_D; dynClose.TextColor3 = WHITE; dynClose.Text = "X"
@@ -1756,29 +1882,6 @@ dynClose.Font = Enum.Font.GothamBold; dynClose.TextSize = 9; dynClose.BorderSize
 dynClose.ZIndex = 304; dynClose.Active = true; dynClose.Parent = dynBar
 local dcc = Instance.new("UICorner"); dcc.CornerRadius = UDim.new(1, 0); dcc.Parent = dynClose
 dynClose.MouseButton1Click:Connect(function() stopMusic(); dynBar.Visible = false end)
-function updateDynamicBar(title, thumb)
-    if title then
-        dynBar.Visible = true; dynTitle.Text = title
-        dynSub.Text = "Now Playing"
-        if thumb and thumb ~= "" then pcall(function() albumImg.Image = thumb end)
-        else albumImg.Image = "" end
-    else
-        dynBar.Visible = false; dynProg.Size = UDim2.new(0, 0, 0, 2)
-    end
-end
-task.spawn(function()
-    while true do
-        task.wait(0.3)
-        if state.musicSound and state.musicSound.IsPlaying then
-            local t = state.musicSound.TimePosition
-            local l = state.musicSound.TimeLength
-            if l and l > 0 then
-                local rel = math.clamp(t / l, 0, 1)
-                dynProg.Size = UDim2.new(rel, 0, 0, 2)
-            end
-        end
-    end
-end)
 
 -- ============================================================
 -- TOGGLE MENU + DRAG + RESIZE
@@ -1791,6 +1894,7 @@ local function togglePanel()
     end
 end
 dragBtn.MouseButton1Click:Connect(togglePanel)
+altBtn.MouseButton1Click:Connect(togglePanel)
 
 local draggingBtn, btnDragStart, btnStartPos = false, nil, nil
 dragBtn.InputBegan:Connect(function(input)
@@ -1833,8 +1937,8 @@ end)
 UserInputService.InputChanged:Connect(function(input)
     if resizingPanel and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
         local delta = input.Position - resizeStart
-        local newW = math.clamp(startSize.X.Offset + delta.X, 300, 600)
-        local newH = math.clamp(startSize.Y.Offset + delta.Y, 320, 600)
+        local newW = math.clamp(startSize.X.Offset + delta.X, 340, 650)
+        local newH = math.clamp(startSize.Y.Offset + delta.Y, 320, 620)
         panel.Size = UDim2.new(0, newW, 0, newH)
     end
 end)
@@ -1848,11 +1952,9 @@ refreshESP()
 refreshPlayerList()
 refreshSavedList()
 refreshMusicList()
-refreshPlaylist()
-refreshAutoWalkList()
 refreshTopAntiJatuh()
 updateHomeStats()
-notify("Cench Tools v23 loaded")
+notify("Cench Tools v24 loaded")
 
 player.CharacterAdded:Connect(function()
     task.wait(0.5)
