@@ -1,4 +1,4 @@
--- CenchTools.lua v20.0 -- MERAH HITAM | Bulat Drag | Resizable | FULL FIX
+-- CenchTools.lua v21.0 -- MERAH HITAM | 404HUB | ALL FEATURES | GRAFIK REALIS + MC
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -21,8 +21,8 @@ local CFG = {
     MUSIC_API_KEY = "RS-P5IZ8$cR",
     FOLLOW_DISTANCE = 5,
     MAX_CP = 20,
-    PANEL_W = 520,
-    PANEL_H = 390,
+    PANEL_W = 540,
+    PANEL_H = 400,
     BG_URL = "https://raw.githubusercontent.com/VRSGFXWEB/sc-cench/refs/heads/main/bg.png",
     BACKUP_URL = "https://raw.githubusercontent.com/VRSGFXWEB/sc-cench/refs/heads/main/backup.json",
     LONGJUMP_BASE = 50,
@@ -65,7 +65,6 @@ local state = {
     stats = { startTime = os.clock(), totalRecorded = 0, totalAutoWalk = 0, totalCP = 0, totalMusicPlayed = 0, totalKills = 0 },
 }
 
--- PALET MERAH HITAM
 local RED    = Color3.fromRGB(220, 35, 45)
 local RED_D  = Color3.fromRGB(125, 20, 26)
 local DARK   = Color3.fromRGB(12, 12, 16)
@@ -117,7 +116,7 @@ local function decCF(t)
     return CFrame.lookAt(pos, pos + look)
 end
 
--- ================= ANTI-AFK =================
+-- ANTI AFK
 task.spawn(function()
     while true do
         task.wait(25)
@@ -130,7 +129,7 @@ task.spawn(function()
     end
 end)
 
--- ================= ESP =================
+-- ESP
 local function buildESP(target)
     local c = target.Character; if not c then return end
     if state.espHighlights[target] then state.espHighlights[target]:Destroy(); state.espHighlights[target] = nil end
@@ -183,7 +182,7 @@ end
 Players.PlayerAdded:Connect(hookPlayerESP)
 for _, p in ipairs(Players:GetPlayers()) do hookPlayerESP(p) end
 
--- ================= FLY FIX =================
+-- FLY
 local function stopFly()
     state.flyEnabled = false
     if state.flyThread then task.cancel(state.flyThread); state.flyThread = nil end
@@ -228,7 +227,7 @@ local function startFly()
     end)
 end
 
--- ================= SPAM JUMP + LONG JUMP =================
+-- SPAM JUMP + LONG JUMP
 local function applyLongJump()
     local _, _, hum = getChar(); if not hum then return end
     if state.spamJump then return end
@@ -258,7 +257,7 @@ local function stopSpamJump()
     notify("Spam Jump OFF")
 end
 
--- ================= KILL AURA =================
+-- KILL AURA
 local function startKillAura()
     if state.killAuraThread then task.cancel(state.killAuraThread); state.killAuraThread = nil end
     state.killAuraEnabled = true
@@ -297,7 +296,7 @@ local function stopKillAura()
     notify("Kill Aura OFF")
 end
 
--- ================= AUTO GENDONG =================
+-- AUTO GENDONG
 local function checkCarry()
     local c, rp, hum = getChar(); if not c or not rp then return end
     local carriedBy = nil
@@ -350,7 +349,7 @@ local function checkCarry()
 end
 task.spawn(function() while true do task.wait(0.3); pcall(checkCarry) end end)
 
--- ================= AUTO RESPAWN =================
+-- AUTO RESPAWN
 local function saveSafePos()
     local _, rp = getChar()
     if rp then
@@ -396,7 +395,7 @@ task.spawn(function()
     end
 end)
 
--- ================= AUTO CP + BAR STOP =================
+-- AUTO CP + BAR STOP
 local function showAutoCPBar()
     if state.autoCPBar then state.autoCPBar:Destroy() end
     local bar = Instance.new("Frame")
@@ -461,7 +460,7 @@ local function startAutoCP()
     end)
 end
 
--- ================= AUTOWALK =================
+-- AUTOWALK
 local function hideAutoWalkStopBtn()
     if state.autoWalkStopBtn then pcall(function() state.autoWalkStopBtn:Destroy() end) state.autoWalkStopBtn = nil end
 end
@@ -571,7 +570,7 @@ local function runAutoWalk(savedName)
     startAutoWalkDefault(data.frames)
 end
 
--- ================= MUSIC FIX =================
+-- MUSIC FIX
 local function extractAudioUrl(track)
     if type(track) ~= "table" then return nil end
     local url = nil
@@ -654,7 +653,7 @@ local function stopMusic()
     if updateDynamicBar then updateDynamicBar(nil, nil) end
 end
 
--- ================= AUTO CLAIM / UNLOCK =================
+-- AUTO CLAIM / UNLOCK
 local function autoClaim()
     for _, obj in ipairs(workspace:GetDescendants()) do
         if obj:IsA("ClickDetector") then pcall(function() fireclickdetector(obj) end)
@@ -671,16 +670,37 @@ local function unlockItems()
     notify("Unlock OK")
 end
 
--- ================= THEME GRAFIK =================
-local themeFx = { cc = nil, atmo = nil, bloom = nil }
+-- TEMA GRAFIK: REALIS + MC KENTANG + JEPANG SAKURA
+local themeFx = { cc = nil, atmo = nil, bloom = nil, colorFx = nil, sun = nil }
+local function clearTheme()
+    for _, fx in pairs(themeFx) do if fx then fx:Destroy() end end
+    themeFx = { cc = nil, atmo = nil, bloom = nil, colorFx = nil, sun = nil }
+end
 local function applyTheme(themeName)
-    if themeFx.cc then themeFx.cc:Destroy() end
-    if themeFx.atmo then themeFx.atmo:Destroy() end
-    if themeFx.bloom then themeFx.bloom:Destroy() end
+    clearTheme()
     local cc = Instance.new("ColorCorrectionEffect"); cc.Parent = Lighting; themeFx.cc = cc
     local atmo = Instance.new("Atmosphere"); atmo.Parent = Lighting; themeFx.atmo = atmo
     local bloom = Instance.new("BloomEffect"); bloom.Parent = Lighting; themeFx.bloom = bloom
-    if themeName == "Sakura" then
+    local colorFx = Instance.new("ColorCorrectionEffect"); colorFx.Parent = Lighting; themeFx.colorFx = colorFx
+
+    if themeName == "Realis" then
+        Lighting.ClockTime = 15; Lighting.Brightness = 2.5
+        Lighting.EnvironmentDiffuseScale = 0.5; Lighting.EnvironmentSpecularScale = 0.6
+        Lighting.GlobalShadows = true
+        cc.TintColor = Color3.fromRGB(255, 250, 245); cc.Saturation = 0.15; cc.Contrast = 0.18; cc.Brightness = 0.03
+        atmo.Color = Color3.fromRGB(200, 220, 255); atmo.Decay = Color3.fromRGB(160, 180, 220)
+        atmo.Density = 0.30; atmo.Offset = 0.15; atmo.Glare = 0.15; atmo.Haze = 1.0
+        bloom.Intensity = 0.25; bloom.Size = 18; bloom.Threshold = 1.0
+    elseif themeName == "MC Kentang" then
+        Lighting.ClockTime = 12; Lighting.Brightness = 1.5
+        Lighting.EnvironmentDiffuseScale = 0.1; Lighting.EnvironmentSpecularScale = 0.1
+        Lighting.GlobalShadows = false
+        Lighting.FogEnd = 150; Lighting.FogStart = 50
+        Lighting.FogColor = Color3.fromRGB(180, 200, 220)
+        cc.Saturation = -0.2; cc.Contrast = 0.05
+        atmo.Density = 0.1; atmo.Glare = 0; atmo.Haze = 0
+        bloom.Intensity = 0; bloom.Size = 0; bloom.Threshold = 2
+    elseif themeName == "Sakura" then
         Lighting.ClockTime = 14; Lighting.Brightness = 2
         cc.TintColor = Color3.fromRGB(255,190,210); cc.Saturation = 0.35; cc.Contrast = 0.1
         atmo.Color = Color3.fromRGB(255,180,210); atmo.Decay = Color3.fromRGB(180,100,130)
@@ -702,7 +722,7 @@ local function applyTheme(themeName)
     notify("Tema: " .. themeName)
 end
 
--- ================= BACKUP GITHUB =================
+-- BACKUP GITHUB
 local function fetchBackupFromGithub(silent)
     task.spawn(function()
         local ok, res = pcall(function()
@@ -752,19 +772,7 @@ dragBtn.Active = true; dragBtn.Parent = gui
 local dbc = Instance.new("UICorner"); dbc.CornerRadius = UDim.new(1, 0); dbc.Parent = dragBtn
 local dbst = Instance.new("UIStroke"); dbst.Color = WHITE; dbst.Thickness = 2; dbst.Parent = dragBtn
 
--- Tombol MENU cadangan (kanan atas)
-local altBtn = Instance.new("TextButton")
-altBtn.Size = UDim2.new(0, 80, 0, 36)
-altBtn.Position = UDim2.new(1, -100, 0, 80)
-altBtn.BackgroundColor3 = RED_D; altBtn.BackgroundTransparency = 0.05
-altBtn.TextColor3 = WHITE; altBtn.Text = "MENU"
-altBtn.Font = Enum.Font.GothamBlack; altBtn.TextSize = 10
-altBtn.BorderSizePixel = 0; altBtn.ZIndex = 99999
-altBtn.Active = true; altBtn.Parent = gui
-local abc = Instance.new("UICorner"); abc.CornerRadius = UDim.new(0, 8); abc.Parent = altBtn
-local abst = Instance.new("UIStroke"); abst.Color = WHITE; abst.Thickness = 1.5; abst.Parent = altBtn
-
--- Panel Utama (kecil + bisa resize + drag)
+-- Panel Utama
 local panel = Instance.new("Frame")
 panel.Name = "MainPanel"
 panel.Size = UDim2.new(0, CFG.PANEL_W, 0, CFG.PANEL_H)
@@ -804,7 +812,7 @@ title.TextXAlignment = Enum.TextXAlignment.Left; title.ZIndex = 90003; title.Par
 
 local sub = Instance.new("TextLabel")
 sub.Size = UDim2.new(0, 140, 0, 12); sub.Position = UDim2.new(0, 42, 0, 20)
-sub.BackgroundTransparency = 1; sub.Text = "v20 | 404hub"
+sub.BackgroundTransparency = 1; sub.Text = "v21 | 404hub"
 sub.TextColor3 = GRAY; sub.Font = Enum.Font.Gotham; sub.TextSize = 8
 sub.TextXAlignment = Enum.TextXAlignment.Left; sub.ZIndex = 90003; sub.Parent = header
 
@@ -1013,9 +1021,9 @@ local vs = Instance.new("ScrollingFrame")
 vs.Size = UDim2.new(1, 0, 1, 0); vs.BackgroundTransparency = 1
 vs.BorderSizePixel = 0; vs.ScrollBarThickness = 4; vs.ScrollBarImageColor3 = RED
 vs.CanvasSize = UDim2.new(0, 0, 0, 400); vs.ZIndex = 90005; vs.Parent = pages.visual
-local themes = {"Sakura", "Senja", "Malam", "Pagi", "Siang"}
+local themes = {"Realis", "MC Kentang", "Sakura", "Senja", "Malam", "Pagi", "Siang"}
 for i, th in ipairs(themes) do
-    makeModule(vs, "Tema " .. th, "Grafik suasana " .. th,
+    makeModule(vs, "Tema " .. th, "Grafik " .. th,
         math.floor((i-1)/2) * 64, ((i-1)%2) * 192,
         function(v) if v then applyTheme(th) end end, false)
 end
@@ -1120,7 +1128,7 @@ task.spawn(function()
     end
 end)
 
--- ================= TOGGLE PANEL (SINGLE CLICK!) =================
+-- TOGGLE PANEL (SINGLE CLICK)
 local function togglePanel()
     panel.Visible = not panel.Visible
     if panel.Visible then
@@ -1129,9 +1137,8 @@ local function togglePanel()
     end
 end
 dragBtn.MouseButton1Click:Connect(togglePanel)
-altBtn.MouseButton1Click:Connect(togglePanel)
 
--- Drag Tombol C (bulat)
+-- Drag Tombol C
 local draggingBtn, btnDragStart, btnStartPos = false, nil, nil
 dragBtn.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -1153,7 +1160,7 @@ UserInputService.InputEnded:Connect(function(input)
     end
 end)
 
--- Drag Panel (header)
+-- Drag Panel
 local draggingPanel, dragStart, startPos = false, nil, nil
 header.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -1201,7 +1208,7 @@ end)
 selectCat("quick")
 refreshESP()
 refreshPlayerList()
-notify("Cench Tools v20 loaded")
+notify("Cench Tools v21 loaded")
 
 player.CharacterAdded:Connect(function()
     task.wait(0.5)
