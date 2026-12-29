@@ -1863,6 +1863,47 @@ do -- HIDE: posisi yang terkirim ke server digeser jauh ke atas, di layar sendir
     connect(player.CharacterAdded, function() state.hidden = false; movedRoot = nil; setHide(false, true) end)
 end
 
+do -- GAYA: dropkick dan tonjok, hanya pose karakter sendiri
+    local pad = make("Frame", { Size = UDim2.new(0, 96, 0, 112), Position = UDim2.new(1, -205, 0.5, -20),
+        BackgroundTransparency = 1, Visible = false }, gui)
+    local move, untilTime = nil, 0
+    local BLACKBTN = Color3.fromRGB(10, 10, 12)
+    local function play(kind)
+        local _, rp, hum = getChar()
+        if not (rp and hum) or hum.Health <= 0 or os.clock() < untilTime then return end
+        move, untilTime = kind, os.clock() + 0.45
+        if kind == "kick" then
+            state.stats.totalDropkicks = state.stats.totalDropkicks + 1
+            rp.AssemblyLinearVelocity = rp.CFrame.LookVector * 20 + Vector3.new(0, 32, 0)
+        end
+    end
+    button(pad, "DROPKICK", BLACKBTN, function() play("kick") end, { Size = UDim2.new(1, 0, 0, 52) })
+    button(pad, "TONJOK", BLACKBTN, function() play("punch") end,
+        { Size = UDim2.new(1, 0, 0, 52), Position = UDim2.new(0, 0, 0, 60) })
+    -- Transform ditulis setelah animator, jadi pose hilang sendiri saat berhenti
+    connect(RunService.Stepped, function()
+        if not move or os.clock() > untilTime then move = nil; return end
+        local char = player.Character
+        if not char then return end
+        for _, j in ipairs(char:GetDescendants()) do
+            if j:IsA("Motor6D") then
+                local n = j.Name
+                if move == "punch" then
+                    if n == "RightShoulder" then j.Transform = CFrame.Angles(math.rad(95), 0, 0)
+                    elseif n == "Right Shoulder" then j.Transform = CFrame.Angles(0, 0, math.rad(95)) end
+                else
+                    if n == "RightHip" or n == "LeftHip" then j.Transform = CFrame.Angles(math.rad(90), 0, 0)
+                    elseif n == "Right Hip" then j.Transform = CFrame.Angles(0, 0, math.rad(90))
+                    elseif n == "Left Hip" then j.Transform = CFrame.Angles(0, 0, math.rad(-90)) end
+                end
+            end
+        end
+    end)
+    section(pages.survival, "GAYA TARUNG", PINK)
+    toggle(pages.survival, "Dropkick & Tonjok", "Show style buttons. No knockback on others.", false,
+        function(v) pad.Visible = v end)
+end
+
 do -- SURVIVAL
     local page = pages.survival
     section(page, "SPEED", YEL)
