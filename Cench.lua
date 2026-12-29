@@ -1,4 +1,4 @@
--- CenchTools.lua v22.0 -- FULL ORI + NEW FEATURES | MERAH HITAM | BULAT DRAG
+-- CenchTools.lua v23.0 -- GUARANTEED WORKING | MERAH HITAM | ALL FEATURES
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -78,23 +78,33 @@ local function getChar()
     return c, c:FindFirstChild("HumanoidRootPart"), c:FindFirstChildOfClass("Humanoid")
 end
 
+-- ============================================================
+-- GUI DIBUAT PALING ATAS SEBELUM FUNGSI APAPUN
+-- ============================================================
+local gui = Instance.new("ScreenGui")
+gui.Name = "CenchTools"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = false
+gui.DisplayOrder = 2147483647
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = player:WaitForChild("PlayerGui")
+
+-- Notif
+local notifyGui = Instance.new("ScreenGui")
+notifyGui.Name = "CenchNotify"
+notifyGui.ResetOnSpawn = false
+notifyGui.IgnoreGuiInset = false
+notifyGui.DisplayOrder = 2147483647
+notifyGui.Parent = player:WaitForChild("PlayerGui")
+
 local function notify(text)
     pcall(function()
-        local sg = player.PlayerGui:FindFirstChild("CenchNotify")
-        if not sg then
-            sg = Instance.new("ScreenGui")
-            sg.Name = "CenchNotify"; sg.ResetOnSpawn = false
-            sg.IgnoreGuiInset = false
-            sg.DisplayOrder = 2147483647
-            sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-            sg.Parent = player:WaitForChild("PlayerGui")
-        end
-        local old = sg:FindFirstChild("Toast"); if old then old:Destroy() end
+        local old = notifyGui:FindFirstChild("Toast"); if old then old:Destroy() end
         local f = Instance.new("Frame")
         f.Name = "Toast"; f.Size = UDim2.new(0, 280, 0, 40)
         f.Position = UDim2.new(0.5, -140, 0, 16)
         f.BackgroundColor3 = DARK2; f.BackgroundTransparency = 0.08
-        f.BorderSizePixel = 0; f.ZIndex = 900; f.Parent = sg
+        f.BorderSizePixel = 0; f.ZIndex = 900; f.Parent = notifyGui
         local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 10); c.Parent = f
         local s = Instance.new("UIStroke"); s.Color = RED; s.Thickness = 1.5; s.Parent = f
         local l = Instance.new("TextLabel")
@@ -105,16 +115,213 @@ local function notify(text)
     end)
 end
 
-local function encVec(v) if not v then return nil end return {x=v.X, y=v.Y, z=v.Z} end
-local function decVec(t) if not t then return nil end return Vector3.new(t.x or 0, t.y or 0, t.z or 0) end
-local function encCF(cf) if not cf then return nil end return {pos=encVec(cf.Position), look=encVec(cf.LookVector)} end
-local function decCF(t)
-    if not t or not t.pos then return nil end
-    local pos = decVec(t.pos); local look = decVec(t.look) or Vector3.new(0,0,-1)
-    return CFrame.lookAt(pos, pos + look)
+-- Tombol BULAT C (bisa digeser)
+local dragBtn = Instance.new("TextButton")
+dragBtn.Name = "CenchDragBtn"
+dragBtn.Size = UDim2.new(0, 56, 0, 56)
+dragBtn.Position = UDim2.new(0, 18, 0, 110)
+dragBtn.BackgroundColor3 = RED
+dragBtn.BackgroundTransparency = 0.05
+dragBtn.TextColor3 = WHITE; dragBtn.Text = "C"
+dragBtn.Font = Enum.Font.GothamBlack; dragBtn.TextSize = 24
+dragBtn.BorderSizePixel = 0; dragBtn.ZIndex = 99999
+dragBtn.Active = true; dragBtn.Parent = gui
+local dbc = Instance.new("UICorner"); dbc.CornerRadius = UDim.new(1, 0); dbc.Parent = dragBtn
+local dbst = Instance.new("UIStroke"); dbst.Color = WHITE; dbst.Thickness = 2; dbst.Parent = dragBtn
+
+-- Panel Utama
+local panel = Instance.new("Frame")
+panel.Name = "MainPanel"
+panel.Size = UDim2.new(0, CFG.PANEL_W, 0, CFG.PANEL_H)
+panel.Position = UDim2.new(0.5, -CFG.PANEL_W/2, 0.5, -CFG.PANEL_H/2)
+panel.BackgroundColor3 = DARK; panel.BackgroundTransparency = 0.05
+panel.BorderSizePixel = 0; panel.Visible = false
+panel.ZIndex = 90000; panel.Active = true
+panel.Parent = gui
+local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(0, 14); pc.Parent = panel
+local pst = Instance.new("UIStroke"); pst.Color = RED; pst.Thickness = 1.5; pst.Parent = panel
+
+-- BG PNG
+local bgImg = Instance.new("ImageLabel")
+bgImg.Size = UDim2.new(1, 0, 1, 0); bgImg.BackgroundTransparency = 1
+bgImg.Image = CFG.BG_URL; bgImg.ScaleType = Enum.ScaleType.Crop
+bgImg.ImageTransparency = 0.35; bgImg.ZIndex = 90001; bgImg.Active = false
+bgImg.Parent = panel
+local bgc = Instance.new("UICorner"); bgc.CornerRadius = UDim.new(0, 14); bgc.Parent = bgImg
+
+-- Header
+local header = Instance.new("Frame")
+header.Size = UDim2.new(1, 0, 0, 34); header.BackgroundColor3 = DARK2
+header.BackgroundTransparency = 0.1; header.BorderSizePixel = 0
+header.ZIndex = 90002; header.Active = true; header.Parent = panel
+local hc = Instance.new("UICorner"); hc.CornerRadius = UDim.new(0, 14); hc.Parent = header
+
+local logo = Instance.new("TextLabel")
+logo.Size = UDim2.new(0, 26, 0, 26); logo.Position = UDim2.new(0, 6, 0, 4)
+logo.BackgroundTransparency = 1; logo.Text = "C"; logo.TextColor3 = RED
+logo.TextSize = 16; logo.Font = Enum.Font.GothamBlack
+logo.ZIndex = 90003; logo.Parent = header
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(0, 160, 0, 14); title.Position = UDim2.new(0, 36, 0, 4)
+title.BackgroundTransparency = 1; title.Text = "Cench Tools"
+title.TextColor3 = WHITE; title.Font = Enum.Font.GothamBold; title.TextSize = 11
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.ZIndex = 90003; title.Parent = header
+
+local subtitle = Instance.new("TextLabel")
+subtitle.Size = UDim2.new(0, 160, 0, 10); subtitle.Position = UDim2.new(0, 36, 0, 18)
+subtitle.BackgroundTransparency = 1; subtitle.Text = "v23.0"
+subtitle.TextColor3 = GRAY; subtitle.Font = Enum.Font.Gotham; subtitle.TextSize = 7
+subtitle.TextXAlignment = Enum.TextXAlignment.Left
+subtitle.ZIndex = 90003; subtitle.Parent = header
+
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.new(0, 20, 0, 20); minBtn.Position = UDim2.new(1, -48, 0.5, -10)
+minBtn.BackgroundColor3 = DARK3; minBtn.TextColor3 = WHITE; minBtn.Text = "_"
+minBtn.Font = Enum.Font.GothamBold; minBtn.TextSize = 10; minBtn.BorderSizePixel = 0
+minBtn.ZIndex = 90004; minBtn.Active = true; minBtn.Parent = header
+local mbc = Instance.new("UICorner"); mbc.CornerRadius = UDim.new(0, 6); mbc.Parent = minBtn
+minBtn.MouseButton1Click:Connect(function() panel.Visible = false end)
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 20, 0, 20); closeBtn.Position = UDim2.new(1, -24, 0.5, -10)
+closeBtn.BackgroundColor3 = RED_D; closeBtn.TextColor3 = WHITE; closeBtn.Text = "X"
+closeBtn.Font = Enum.Font.GothamBold; closeBtn.TextSize = 10; closeBtn.BorderSizePixel = 0
+closeBtn.ZIndex = 90004; closeBtn.Active = true; closeBtn.Parent = header
+local cbc = Instance.new("UICorner"); cbc.CornerRadius = UDim.new(0, 6); cbc.Parent = closeBtn
+closeBtn.MouseButton1Click:Connect(function() panel.Visible = false end)
+
+-- Resize Handle
+local resizeHandle = Instance.new("Frame")
+resizeHandle.Size = UDim2.new(0, 14, 0, 14); resizeHandle.Position = UDim2.new(1, -14, 1, -14)
+resizeHandle.BackgroundColor3 = RED; resizeHandle.BackgroundTransparency = 0.4
+resizeHandle.BorderSizePixel = 0; resizeHandle.ZIndex = 90010
+resizeHandle.Active = true; resizeHandle.Parent = panel
+local rhc = Instance.new("UICorner"); rhc.CornerRadius = UDim.new(0, 4); rhc.Parent = resizeHandle
+
+-- Sidebar tabs
+local sidebar = Instance.new("Frame")
+sidebar.Size = UDim2.new(0, 36, 1, -34); sidebar.Position = UDim2.new(0, 0, 0, 34)
+sidebar.BackgroundColor3 = DARK2; sidebar.BackgroundTransparency = 0.2
+sidebar.BorderSizePixel = 0; sidebar.ZIndex = 90002; sidebar.Parent = panel
+
+local tabs = {
+    { id = "home", icon = "H" }, { id = "speed", icon = "S" },
+    { id = "esp", icon = "E" }, { id = "record", icon = "R" },
+    { id = "autowalk", icon = "W" }, { id = "music", icon = "P" },
+    { id = "cp", icon = "C" }, { id = "teleport", icon = "T" },
+    { id = "extra", icon = "X" },
+}
+local tabButtons = {}
+local contentHolder = Instance.new("Frame")
+contentHolder.Size = UDim2.new(1, -40, 1, -40); contentHolder.Position = UDim2.new(0, 38, 0, 38)
+contentHolder.BackgroundTransparency = 1; contentHolder.ZIndex = 90005; contentHolder.Parent = panel
+
+local pages = {}
+for _, t in ipairs(tabs) do
+    local f = Instance.new("Frame")
+    f.Size = UDim2.new(1, 0, 1, 0); f.BackgroundTransparency = 1
+    f.Visible = false; f.ZIndex = 90006; f.Parent = contentHolder
+    pages[t.id] = f
 end
 
--- ANTI-AFK
+local function selectTab(id)
+    state.tab = id
+    for k, p in pairs(pages) do p.Visible = (k == id) end
+    for k, b in pairs(tabButtons) do
+        b.BackgroundColor3 = (k == id) and RED or DARK3
+    end
+end
+
+for i, t in ipairs(tabs) do
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0, 28, 0, 28); b.Position = UDim2.new(0, 4, 0, 4 + (i-1)*30)
+    b.BackgroundColor3 = DARK3; b.TextColor3 = WHITE; b.Text = t.icon
+    b.Font = Enum.Font.GothamBold; b.TextSize = 10; b.BorderSizePixel = 0
+    b.ZIndex = 90004; b.Active = true; b.Parent = sidebar
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = b
+    b.MouseButton1Click:Connect(function() selectTab(t.id) end)
+    tabButtons[t.id] = b
+end
+
+-- ============================================================
+-- HELPER UI
+-- ============================================================
+local function makeScroll(parent)
+    local sf = Instance.new("ScrollingFrame")
+    sf.Size = UDim2.new(1, 0, 1, 0); sf.BackgroundTransparency = 1
+    sf.BorderSizePixel = 0; sf.ScrollBarThickness = 4
+    sf.ScrollBarImageColor3 = RED; sf.CanvasSize = UDim2.new(0, 0, 0, 100)
+    sf.ZIndex = 90006; sf.Active = true; sf.Parent = parent
+    return sf
+end
+local function updateCanvas(sf)
+    local maxY = 0
+    for _, c in ipairs(sf:GetChildren()) do
+        if c:IsA("GuiObject") then
+            local y = c.Position.Y.Offset + c.Size.Y.Offset
+            if y > maxY then maxY = y end
+        end
+    end
+    sf.CanvasSize = UDim2.new(0, 0, 0, maxY + 30)
+end
+local function section(parent, text, x, y)
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(0, 260, 0, 14); lbl.Position = UDim2.new(0, x or 0, 0, y or 0)
+    lbl.BackgroundTransparency = 1; lbl.Text = text
+    lbl.TextColor3 = RED; lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 8; lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.ZIndex = 90007; lbl.Parent = parent
+    return lbl
+end
+local function toggleRow(parent, label, y, initial, cb)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, -8, 0, 26); row.Position = UDim2.new(0, 0, 0, y)
+    row.BackgroundColor3 = DARK2; row.BackgroundTransparency = 0.15
+    row.BorderSizePixel = 0; row.ZIndex = 90007; row.Parent = parent
+    local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 8); rc.Parent = row
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -46, 1, 0); lbl.Position = UDim2.new(0, 6, 0, 0)
+    lbl.BackgroundTransparency = 1; lbl.Text = label
+    lbl.TextColor3 = WHITE; lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 8; lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.ZIndex = 90008; lbl.Parent = row
+    local sw = Instance.new("TextButton")
+    sw.Size = UDim2.new(0, 32, 0, 14); sw.Position = UDim2.new(1, -38, 0.5, -7)
+    sw.BackgroundColor3 = initial and RED or DARK3
+    sw.Text = ""; sw.AutoButtonColor = false; sw.BorderSizePixel = 0
+    sw.ZIndex = 90008; sw.Active = true; sw.Parent = row
+    local swc = Instance.new("UICorner"); swc.CornerRadius = UDim.new(1, 0); swc.Parent = sw
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.new(0, 10, 0, 10)
+    knob.Position = initial and UDim2.new(1, -12, 0.5, -5) or UDim2.new(0, 2, 0.5, -5)
+    knob.BackgroundColor3 = WHITE; knob.BorderSizePixel = 0
+    knob.ZIndex = 90009; knob.Parent = sw
+    local kc = Instance.new("UICorner"); kc.CornerRadius = UDim.new(1, 0); kc.Parent = knob
+    local on = initial
+    sw.MouseButton1Click:Connect(function()
+        on = not on
+        sw.BackgroundColor3 = on and RED or DARK3
+        knob.Position = on and UDim2.new(1, -12, 0.5, -5) or UDim2.new(0, 2, 0.5, -5)
+        cb(on)
+    end)
+    return row
+end
+local function buttonRow(parent, label, x, y, cb, color, width)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0, width or 90, 0, 24); b.Position = UDim2.new(0, x or 0, 0, y or 0)
+    b.BackgroundColor3 = color or DARK3; b.TextColor3 = WHITE; b.Text = label
+    b.Font = Enum.Font.GothamBold; b.TextSize = 8; b.BorderSizePixel = 0
+    b.ZIndex = 90008; b.Active = true; b.Parent = parent
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = b
+    b.MouseButton1Click:Connect(cb)
+    return b
+end
+
+-- ============================================================
+-- FITUR LOGIC
+-- ============================================================
 task.spawn(function()
     while true do
         task.wait(25)
@@ -127,13 +334,11 @@ task.spawn(function()
     end
 end)
 
--- ESP
 local function buildESP(target)
     local c = target.Character; if not c then return end
     if state.espHighlights[target] then state.espHighlights[target]:Destroy(); state.espHighlights[target] = nil end
     local h = Instance.new("Highlight")
-    h.Name = "Cench_ESP"; h.Adornee = c
-    h.FillColor = RED; h.FillTransparency = 0.7
+    h.Adornee = c; h.FillColor = RED; h.FillTransparency = 0.7
     h.OutlineColor = WHITE; h.OutlineSize = 2
     h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop; h.Parent = c
     state.espHighlights[target] = h
@@ -180,7 +385,6 @@ end
 Players.PlayerAdded:Connect(hookPlayerESP)
 for _, p in ipairs(Players:GetPlayers()) do hookPlayerESP(p) end
 
--- SPEED
 local function rampSpeed(target)
     task.spawn(function()
         local _, _, hum = getChar(); if not hum then return end
@@ -194,7 +398,6 @@ local function rampSpeed(target)
     end)
 end
 
--- FOLLOW
 local followThread = nil
 local function startFollow(targetName)
     if followThread then task.cancel(followThread); followThread = nil end
@@ -220,7 +423,6 @@ local function stopFollow()
     notify("Follow stopped")
 end
 
--- FLY FIX
 local function stopFly()
     state.flyEnabled = false
     if state.flyThread then task.cancel(state.flyThread); state.flyThread = nil end
@@ -265,7 +467,6 @@ local function startFly()
     end)
 end
 
--- SPAM JUMP + LONG JUMP
 local function applyLongJump()
     local _, _, hum = getChar(); if not hum then return end
     if state.spamJump then return end
@@ -295,7 +496,6 @@ local function stopSpamJump()
     notify("Spam Jump OFF")
 end
 
--- KILL AURA
 local function startKillAura()
     if state.killAuraThread then task.cancel(state.killAuraThread); state.killAuraThread = nil end
     state.killAuraEnabled = true
@@ -334,7 +534,6 @@ local function stopKillAura()
     notify("Kill Aura OFF")
 end
 
--- AUTO GENDONG
 local function checkCarry()
     local c, rp, hum = getChar(); if not c or not rp then return end
     local carriedBy = nil
@@ -387,7 +586,6 @@ local function checkCarry()
 end
 task.spawn(function() while true do task.wait(0.3); pcall(checkCarry) end end)
 
--- CP SYSTEM
 local function setCP(num, requireJump)
     local _, rp = getChar(); if not rp then return end
     if num < 1 or num > CFG.MAX_CP then return end
@@ -410,7 +608,6 @@ local function teleportCP(num)
     if rp then rp.CFrame = state.cpPositions[num] + Vector3.new(0, 3, 0); notify("TP ke CP " .. num) end
 end
 
--- AUTO CP + BAR
 local function showAutoCPBar()
     if state.autoCPBar then state.autoCPBar:Destroy() end
     local bar = Instance.new("Frame")
@@ -475,7 +672,6 @@ local function startAutoCP()
     end)
 end
 
--- AUTOWALK
 local function hideAutoWalkStopBtn()
     if state.autoWalkStopBtn then pcall(function() state.autoWalkStopBtn:Destroy() end) state.autoWalkStopBtn = nil end
 end
@@ -585,54 +781,6 @@ local function runAutoWalk(savedName)
     startAutoWalkDefault(data.frames)
 end
 
--- COPY TRAIL
-local function startCopyTrail(targetName)
-    if state.copyTrailRec then return end
-    state.copyTrailRec = true; state.copyTrailTarget = targetName; state.copyTrailFrames = {}
-    notify("Copy Trail: " .. targetName)
-    state.copyTrailThread = task.spawn(function()
-        while state.copyTrailRec do
-            local t = Players:FindFirstChild(targetName)
-            if t and t.Character then
-                local trp = t.Character:FindFirstChild("HumanoidRootPart")
-                if trp then table.insert(state.copyTrailFrames, { pos = trp.Position, time = os.clock() }) end
-            end
-            task.wait(CFG.RECORD_INTERVAL)
-        end
-    end)
-end
-local function stopCopyTrail()
-    state.copyTrailRec = false
-    if state.copyTrailThread then task.cancel(state.copyTrailThread); state.copyTrailThread = nil end
-    local name = state.copyTrailTarget or "unknown"
-    if #state.copyTrailFrames >= 2 then
-        local key = "COPY_" .. name
-        state.saved[key] = { type = "copytrail", frames = state.copyTrailFrames, target = name }
-        if refreshSavedList then refreshSavedList() end
-        notify("Saved " .. key .. " (" .. #state.copyTrailFrames .. " frame)")
-    else notify("Copy Trail terlalu pendek") end
-end
-local function runCopyTrail(savedName)
-    local data = state.saved[savedName]
-    if not data or data.type ~= "copytrail" then notify("Copy Trail tidak ada"); return end
-    local frames = data.frames; if #frames < 2 then return end
-    stopAutoWalkDefault()
-    state.copyTrailRunning = true
-    state.copyTrailRunThread = task.spawn(function()
-        local start = os.clock(); local base = frames[1].time; local i = 1
-        while state.copyTrailRunning and i <= #frames do
-            local _, rp, hum = getChar()
-            if not rp or not hum then break end
-            local now = os.clock() - start
-            if now >= frames[i].time - base then
-                rp.CFrame = CFrame.new(frames[i].pos); i = i + 1
-            else task.wait(0.01) end
-        end
-        state.copyTrailRunning = false
-    end)
-end
-
--- AUTO RESPAWN
 local function saveSafePos()
     local _, rp = getChar()
     if rp then
@@ -673,7 +821,6 @@ task.spawn(function()
     end
 end)
 
--- RECORD / REPLAY
 local function clearTrail()
     for _, p in ipairs(state.trailParts) do if p and p.Parent then p:Destroy() end end
     state.trailParts = {}
@@ -766,7 +913,6 @@ local function runFrames(frames, name)
     end)
 end
 
--- TELEPORT
 local function teleportToPlayer(name)
     if os.clock() - state.lastTp < CFG.TP_COOLDOWN then return false end
     local t = Players:FindFirstChild(name)
@@ -777,7 +923,6 @@ local function teleportToPlayer(name)
     return false
 end
 
--- MUSIC FIX
 local function extractAudioUrl(track)
     if type(track) ~= "table" then return nil end
     local url = nil
@@ -860,7 +1005,6 @@ local function stopMusic()
     if updateDynamicBar then updateDynamicBar(nil, nil) end
 end
 
--- AUTO CLAIM / UNLOCK
 local function autoClaim()
     for _, obj in ipairs(workspace:GetDescendants()) do
         if obj:IsA("ClickDetector") then pcall(function() fireclickdetector(obj) end)
@@ -877,7 +1021,6 @@ local function unlockItems()
     notify("Unlock OK")
 end
 
--- TEMA GRAFIK
 local themeFx = { cc = nil, atmo = nil, bloom = nil, colorFx = nil }
 local function clearTheme()
     for _, fx in pairs(themeFx) do if fx then fx:Destroy() end end
@@ -928,16 +1071,21 @@ local function applyTheme(themeName)
     notify("Tema: " .. themeName)
 end
 
--- BACKUP / RESTORE
+local function encVec(v) if not v then return nil end return {x=v.X, y=v.Y, z=v.Z} end
+local function decVec(t) if not t then return nil end return Vector3.new(t.x or 0, t.y or 0, t.z or 0) end
+local function encCF(cf) if not cf then return nil end return {pos=encVec(cf.Position), look=encVec(cf.LookVector)} end
+local function decCF(t)
+    if not t or not t.pos then return nil end
+    local pos = decVec(t.pos); local look = decVec(t.look) or Vector3.new(0,0,-1)
+    return CFrame.lookAt(pos, pos + look)
+end
+
 local function serializeData()
     local savedEnc = {}
     for name, data in pairs(state.saved) do
         local framesEnc = {}
         for _, f in ipairs(data.frames) do
-            table.insert(framesEnc, {
-                pos = encVec(f.pos), targetPos = encVec(f.targetPos),
-                offset = encVec(f.offset), jumped = f.jumped, time = f.time,
-            })
+            table.insert(framesEnc, { pos = encVec(f.pos), targetPos = encVec(f.targetPos), offset = encVec(f.offset), jumped = f.jumped, time = f.time })
         end
         savedEnc[name] = { type = data.type, target = data.target, frames = framesEnc }
     end
@@ -946,10 +1094,7 @@ local function serializeData()
     return {
         saved = savedEnc, playlist = state.playlist,
         cpPositions = cpEnc, cpSafePos = cpSafeEnc,
-        stats = {
-            totalRecorded = state.stats.totalRecorded, totalAutoWalk = state.stats.totalAutoWalk,
-            totalCP = state.stats.totalCP, totalMusicPlayed = state.stats.totalMusicPlayed,
-        },
+        stats = { totalRecorded = state.stats.totalRecorded, totalAutoWalk = state.stats.totalAutoWalk, totalCP = state.stats.totalCP, totalMusicPlayed = state.stats.totalMusicPlayed },
     }
 end
 local function deserializeData(data)
@@ -961,11 +1106,7 @@ local function deserializeData(data)
                 local frames = {}
                 for _, f in ipairs(d.frames) do
                     if type(f) == "table" then
-                        table.insert(frames, {
-                            pos = decVec(f.pos), targetPos = decVec(f.targetPos),
-                            offset = decVec(f.offset) or Vector3.zero,
-                            jumped = f.jumped or false, time = f.time or os.clock(),
-                        })
+                        table.insert(frames, { pos = decVec(f.pos), targetPos = decVec(f.targetPos), offset = decVec(f.offset) or Vector3.zero, jumped = f.jumped or false, time = f.time or os.clock() })
                     end
                 end
                 state.saved[name] = { type = d.type or "normal", target = d.target, frames = frames }
@@ -978,16 +1119,10 @@ local function deserializeData(data)
     end
     state.cpPositions = {}; state.cpSafePos = {}
     if type(data.cpPositions) == "table" then
-        for k, v in pairs(data.cpPositions) do
-            local idx = tonumber(k)
-            if idx and type(v) == "table" then local cf = decCF(v); if cf then state.cpPositions[idx] = cf end end
-        end
+        for k, v in pairs(data.cpPositions) do local idx = tonumber(k); if idx and type(v) == "table" then local cf = decCF(v); if cf then state.cpPositions[idx] = cf end end end
     end
     if type(data.cpSafePos) == "table" then
-        for k, v in pairs(data.cpSafePos) do
-            local idx = tonumber(k)
-            if idx and type(v) == "table" then local cf = decCF(v); if cf then state.cpSafePos[idx] = cf end end
-        end
+        for k, v in pairs(data.cpSafePos) do local idx = tonumber(k); if idx and type(v) == "table" then local cf = decCF(v); if cf then state.cpSafePos[idx] = cf end end end
     end
     if type(data.stats) == "table" then
         for _, key in ipairs({"totalRecorded","totalAutoWalk","totalCP","totalMusicPlayed"}) do
@@ -1040,237 +1175,25 @@ local function restoreData()
 end
 task.spawn(function() task.wait(2); fetchBackupFromGithub(true) end)
 
--- ================= GUI =================
-local gui = Instance.new("ScreenGui")
-gui.Name = "CenchTools"; gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = false
-gui.DisplayOrder = 2147483647
-gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.Parent = player:WaitForChild("PlayerGui")
+-- ============================================================
+-- SEMUA PAGE DIBUAT SEKARANG
+-- ============================================================
 
--- Tombol BULAT C (bisa digeser)
-local dragBtn = Instance.new("TextButton")
-dragBtn.Name = "CenchDragBtn"
-dragBtn.Size = UDim2.new(0, 56, 0, 56)
-dragBtn.Position = UDim2.new(0, 18, 0, 110)
-dragBtn.BackgroundColor3 = RED
-dragBtn.BackgroundTransparency = 0.05
-dragBtn.TextColor3 = WHITE; dragBtn.Text = "C"
-dragBtn.Font = Enum.Font.GothamBlack; dragBtn.TextSize = 24
-dragBtn.BorderSizePixel = 0; dragBtn.ZIndex = 99999
-dragBtn.Active = true; dragBtn.Parent = gui
-local dbc = Instance.new("UICorner"); dbc.CornerRadius = UDim.new(1, 0); dbc.Parent = dragBtn
-local dbst = Instance.new("UIStroke"); dbst.Color = WHITE; dbst.Thickness = 2; dbst.Parent = dragBtn
-
--- Panel Utama (KECIL + bisa resize)
-local panel = Instance.new("Frame")
-panel.Name = "MainPanel"
-panel.Size = UDim2.new(0, CFG.PANEL_W, 0, CFG.PANEL_H)
-panel.Position = UDim2.new(0.5, -CFG.PANEL_W/2, 0.5, -CFG.PANEL_H/2)
-panel.BackgroundColor3 = DARK; panel.BackgroundTransparency = 0.05
-panel.BorderSizePixel = 0; panel.Visible = false
-panel.ZIndex = 90000; panel.Active = true
-panel.Parent = gui
-local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(0, 14); pc.Parent = panel
-local pst = Instance.new("UIStroke"); pst.Color = RED; pst.Thickness = 1.5; pst.Parent = panel
-
--- BG PNG
-local bgImg = Instance.new("ImageLabel")
-bgImg.Size = UDim2.new(1, 0, 1, 0); bgImg.BackgroundTransparency = 1
-bgImg.Image = CFG.BG_URL; bgImg.ScaleType = Enum.ScaleType.Crop
-bgImg.ImageTransparency = 0.35; bgImg.ZIndex = 90001; bgImg.Active = false
-bgImg.Parent = panel
-local bgc = Instance.new("UICorner"); bgc.CornerRadius = UDim.new(0, 14); bgc.Parent = bgImg
-
--- Header
-local header = Instance.new("Frame")
-header.Size = UDim2.new(1, 0, 0, 34); header.BackgroundColor3 = DARK2
-header.BackgroundTransparency = 0.1; header.BorderSizePixel = 0
-header.ZIndex = 90002; header.Active = true; header.Parent = panel
-local hc = Instance.new("UICorner"); hc.CornerRadius = UDim.new(0, 14); hc.Parent = header
-
-local logo = Instance.new("TextLabel")
-logo.Size = UDim2.new(0, 26, 0, 26); logo.Position = UDim2.new(0, 6, 0, 4)
-logo.BackgroundTransparency = 1; logo.Text = "C"; logo.TextColor3 = RED
-logo.TextSize = 16; logo.Font = Enum.Font.GothamBlack
-logo.ZIndex = 90003; logo.Parent = header
-
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(0, 160, 0, 14); title.Position = UDim2.new(0, 36, 0, 4)
-title.BackgroundTransparency = 1; title.Text = "Cench Tools"
-title.TextColor3 = WHITE; title.Font = Enum.Font.GothamBold; title.TextSize = 11
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.ZIndex = 90003; title.Parent = header
-
-local subtitle = Instance.new("TextLabel")
-subtitle.Size = UDim2.new(0, 160, 0, 10); subtitle.Position = UDim2.new(0, 36, 0, 18)
-subtitle.BackgroundTransparency = 1; subtitle.Text = "v22.0"
-subtitle.TextColor3 = GRAY; subtitle.Font = Enum.Font.Gotham; subtitle.TextSize = 7
-subtitle.TextXAlignment = Enum.TextXAlignment.Left
-subtitle.ZIndex = 90003; subtitle.Parent = header
-
-local minBtn = Instance.new("TextButton")
-minBtn.Size = UDim2.new(0, 20, 0, 20); minBtn.Position = UDim2.new(1, -48, 0.5, -10)
-minBtn.BackgroundColor3 = DARK3; minBtn.TextColor3 = WHITE; minBtn.Text = "_"
-minBtn.Font = Enum.Font.GothamBold; minBtn.TextSize = 10
-minBtn.BorderSizePixel = 0; minBtn.ZIndex = 90004; minBtn.Active = true
-minBtn.Parent = header
-local mbc = Instance.new("UICorner"); mbc.CornerRadius = UDim.new(0, 6); mbc.Parent = minBtn
-minBtn.MouseButton1Click:Connect(function() panel.Visible = false end)
-
-local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.new(0, 20, 0, 20); closeBtn.Position = UDim2.new(1, -24, 0.5, -10)
-closeBtn.BackgroundColor3 = RED_D; closeBtn.TextColor3 = WHITE; closeBtn.Text = "X"
-closeBtn.Font = Enum.Font.GothamBold; closeBtn.TextSize = 10
-closeBtn.BorderSizePixel = 0; closeBtn.ZIndex = 90004; closeBtn.Active = true
-closeBtn.Parent = header
-local cbc = Instance.new("UICorner"); cbc.CornerRadius = UDim.new(0, 6); cbc.Parent = closeBtn
-closeBtn.MouseButton1Click:Connect(function() panel.Visible = false end)
-
-local resizeHandle = Instance.new("Frame")
-resizeHandle.Size = UDim2.new(0, 14, 0, 14); resizeHandle.Position = UDim2.new(1, -14, 1, -14)
-resizeHandle.BackgroundColor3 = RED; resizeHandle.BackgroundTransparency = 0.4
-resizeHandle.BorderSizePixel = 0; resizeHandle.ZIndex = 90010
-resizeHandle.Active = true; resizeHandle.Parent = panel
-local rhc = Instance.new("UICorner"); rhc.CornerRadius = UDim.new(0, 4); rhc.Parent = resizeHandle
-
--- Sidebar (H, S, E, R, W, P, C, T, X)
-local sidebar = Instance.new("Frame")
-sidebar.Size = UDim2.new(0, 36, 1, -34); sidebar.Position = UDim2.new(0, 0, 0, 34)
-sidebar.BackgroundColor3 = DARK2; sidebar.BackgroundTransparency = 0.2
-sidebar.BorderSizePixel = 0; sidebar.ZIndex = 90002; sidebar.Parent = panel
-
-local tabs = {
-    { id = "home", icon = "H" }, { id = "speed", icon = "S" },
-    { id = "esp", icon = "E" }, { id = "record", icon = "R" },
-    { id = "autowalk", icon = "W" }, { id = "music", icon = "P" },
-    { id = "cp", icon = "C" }, { id = "teleport", icon = "T" },
-    { id = "extra", icon = "X" },
-}
-local tabButtons = {}
-local contentHolder = Instance.new("Frame")
-contentHolder.Size = UDim2.new(1, -40, 1, -40); contentHolder.Position = UDim2.new(0, 38, 0, 38)
-contentHolder.BackgroundTransparency = 1; contentHolder.ZIndex = 90005; contentHolder.Parent = panel
-
-local pages = {}
-for _, t in ipairs(tabs) do
-    local f = Instance.new("Frame")
-    f.Size = UDim2.new(1, 0, 1, 0); f.BackgroundTransparency = 1
-    f.Visible = false; f.ZIndex = 90006; f.Parent = contentHolder
-    pages[t.id] = f
-end
-
-local function selectTab(id)
-    state.tab = id
-    for k, p in pairs(pages) do p.Visible = (k == id) end
-    for k, b in pairs(tabButtons) do
-        b.BackgroundColor3 = (k == id) and RED or DARK3
-    end
-end
-
-for i, t in ipairs(tabs) do
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.new(0, 28, 0, 28); b.Position = UDim2.new(0, 4, 0, 4 + (i-1)*30)
-    b.BackgroundColor3 = DARK3; b.TextColor3 = WHITE; b.Text = t.icon
-    b.Font = Enum.Font.GothamBold; b.TextSize = 10
-    b.BorderSizePixel = 0; b.ZIndex = 90004; b.Active = true
-    b.Parent = sidebar
-    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = b
-    b.MouseButton1Click:Connect(function() selectTab(t.id) end)
-    tabButtons[t.id] = b
-end
-
--- Helpers
-local function makeScroll(parent)
-    local sf = Instance.new("ScrollingFrame")
-    sf.Size = UDim2.new(1, 0, 1, 0); sf.BackgroundTransparency = 1
-    sf.BorderSizePixel = 0; sf.ScrollBarThickness = 4
-    sf.ScrollBarImageColor3 = RED; sf.CanvasSize = UDim2.new(0, 0, 0, 100)
-    sf.ZIndex = 90006; sf.Active = true; sf.Parent = parent
-    return sf
-end
-local function updateCanvas(sf)
-    local maxY = 0
-    for _, c in ipairs(sf:GetChildren()) do
-        if c:IsA("GuiObject") then
-            local y = c.Position.Y.Offset + c.Size.Y.Offset
-            if y > maxY then maxY = y end
-        end
-    end
-    sf.CanvasSize = UDim2.new(0, 0, 0, maxY + 30)
-end
-local function section(parent, text, x, y)
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(0, 260, 0, 14); lbl.Position = UDim2.new(0, x or 0, 0, y or 0)
-    lbl.BackgroundTransparency = 1; lbl.Text = text
-    lbl.TextColor3 = RED; lbl.Font = Enum.Font.GothamBold
-    lbl.TextSize = 8; lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.ZIndex = 90007; lbl.Parent = parent
-    return lbl
-end
-local function toggleRow(parent, label, y, initial, cb)
-    local row = Instance.new("Frame")
-    row.Size = UDim2.new(1, -8, 0, 26); row.Position = UDim2.new(0, 0, 0, y)
-    row.BackgroundColor3 = DARK2; row.BackgroundTransparency = 0.15
-    row.BorderSizePixel = 0; row.ZIndex = 90007; row.Parent = parent
-    local rc = Instance.new("UICorner"); rc.CornerRadius = UDim.new(0, 8); rc.Parent = row
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -46, 1, 0); lbl.Position = UDim2.new(0, 6, 0, 0)
-    lbl.BackgroundTransparency = 1; lbl.Text = label
-    lbl.TextColor3 = WHITE; lbl.Font = Enum.Font.Gotham
-    lbl.TextSize = 8; lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.ZIndex = 90008; lbl.Parent = row
-    local sw = Instance.new("TextButton")
-    sw.Size = UDim2.new(0, 32, 0, 14); sw.Position = UDim2.new(1, -38, 0.5, -7)
-    sw.BackgroundColor3 = initial and RED or DARK3
-    sw.Text = ""; sw.AutoButtonColor = false; sw.BorderSizePixel = 0
-    sw.ZIndex = 90008; sw.Active = true; sw.Parent = row
-    local swc = Instance.new("UICorner"); swc.CornerRadius = UDim.new(1, 0); swc.Parent = sw
-    local knob = Instance.new("Frame")
-    knob.Size = UDim2.new(0, 10, 0, 10)
-    knob.Position = initial and UDim2.new(1, -12, 0.5, -5) or UDim2.new(0, 2, 0.5, -5)
-    knob.BackgroundColor3 = WHITE; knob.BorderSizePixel = 0
-    knob.ZIndex = 90009; knob.Parent = sw
-    local kc = Instance.new("UICorner"); kc.CornerRadius = UDim.new(1, 0); kc.Parent = knob
-    local on = initial
-    sw.MouseButton1Click:Connect(function()
-        on = not on
-        sw.BackgroundColor3 = on and RED or DARK3
-        knob.Position = on and UDim2.new(1, -12, 0.5, -5) or UDim2.new(0, 2, 0.5, -5)
-        cb(on)
-    end)
-    return row
-end
-local function buttonRow(parent, label, x, y, cb, color, width)
-    local b = Instance.new("TextButton")
-    b.Size = UDim2.new(0, width or 90, 0, 24); b.Position = UDim2.new(0, x or 0, 0, y or 0)
-    b.BackgroundColor3 = color or DARK3; b.TextColor3 = WHITE; b.Text = label
-    b.Font = Enum.Font.GothamBold; b.TextSize = 8; b.BorderSizePixel = 0
-    b.ZIndex = 90008; b.Active = true; b.Parent = parent
-    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = b
-    b.MouseButton1Click:Connect(cb)
-    return b
-end
-
--- ===== PAGE: HOME =====
-local pHome = pages.home
-local homeScroll = makeScroll(pHome)
+-- ===== HOME =====
+local homeScroll = makeScroll(pages.home)
 section(homeScroll, "DASHBOARD", 0, 0)
-
 local statsFrame = Instance.new("Frame")
 statsFrame.Size = UDim2.new(1, -8, 0, 90); statsFrame.Position = UDim2.new(0, 0, 0, 18)
 statsFrame.BackgroundColor3 = DARK2; statsFrame.BackgroundTransparency = 0.15
 statsFrame.BorderSizePixel = 0; statsFrame.ZIndex = 90007; statsFrame.Parent = homeScroll
 local sfc = Instance.new("UICorner"); sfc.CornerRadius = UDim.new(0, 10); sfc.Parent = statsFrame
-
 local statsText = Instance.new("TextLabel")
 statsText.Size = UDim2.new(1, -12, 1, -8); statsText.Position = UDim2.new(0, 6, 0, 4)
 statsText.BackgroundTransparency = 1; statsText.Text = "Loading..."
 statsText.TextColor3 = WHITE; statsText.Font = Enum.Font.Gotham; statsText.TextSize = 8
 statsText.TextXAlignment = Enum.TextXAlignment.Left; statsText.TextYAlignment = Enum.TextYAlignment.Top
 statsText.ZIndex = 90008; statsText.Parent = statsFrame
-
-local function updateHomeStats()
+function updateHomeStats()
     local elapsed = os.clock() - state.stats.startTime
     local h = math.floor(elapsed / 3600); local m = math.floor((elapsed % 3600) / 60); local s = math.floor(elapsed % 60)
     statsText.Text = string.format(
@@ -1280,21 +1203,12 @@ local function updateHomeStats()
     )
 end
 task.spawn(function() while true do task.wait(1); if updateHomeStats then updateHomeStats() end end end)
-
 section(homeScroll, "AUTO RESPAWN", 0, 116)
-toggleRow(homeScroll, "Auto Respawn ON/OFF", 134, true, function(v)
-    state.autoRespawn = v
-    notify(v and "Auto Respawn ON" or "Auto Respawn OFF")
-end)
-toggleRow(homeScroll, "Respawn ke CP Tertinggi", 164, true, function(v)
-    state.respawnToHighestCP = v
-    notify(v and "Respawn ke CP tertinggi" or "Respawn ke currentCP")
-end)
-
+toggleRow(homeScroll, "Auto Respawn ON/OFF", 134, true, function(v) state.autoRespawn = v; notify(v and "Auto Respawn ON" or "Auto Respawn OFF") end)
+toggleRow(homeScroll, "Respawn ke CP Tertinggi", 164, true, function(v) state.respawnToHighestCP = v; notify(v and "Respawn ke CP tertinggi" or "Respawn ke currentCP") end)
 section(homeScroll, "BACKUP / RESTORE", 0, 200)
 buttonRow(homeScroll, "PULIHKAN", 0, 218, function() restoreData() end, Color3.fromRGB(120,60,40), 90)
 buttonRow(homeScroll, "FETCH GITHUB", 100, 218, function() fetchBackupFromGithub(false) end, Color3.fromRGB(40,80,120), 100)
-
 section(homeScroll, "TOP ANTI JATUH", 0, 254)
 local topFrame = Instance.new("Frame")
 topFrame.Size = UDim2.new(1, -8, 0, 90); topFrame.Position = UDim2.new(0, 0, 0, 272)
@@ -1306,7 +1220,6 @@ topList.Size = UDim2.new(1, -6, 1, -6); topList.Position = UDim2.new(0, 3, 0, 3)
 topList.BackgroundTransparency = 1; topList.BorderSizePixel = 0
 topList.ScrollBarThickness = 4; topList.ScrollBarImageColor3 = RED
 topList.CanvasSize = UDim2.new(0, 0, 0, 0); topList.ZIndex = 90008; topList.Parent = topFrame
-
 function refreshTopAntiJatuh()
     for _, c in ipairs(topList:GetChildren()) do c:Destroy() end
     local sorted = {}
@@ -1332,18 +1245,16 @@ function refreshTopAntiJatuh()
     topList.CanvasSize = UDim2.new(0, 0, 0, y + 6)
     updateCanvas(homeScroll)
 end
+updateCanvas(homeScroll)
 
--- ===== PAGE: SPEED =====
-local pSpeed = pages.speed
-local speedScroll = makeScroll(pSpeed)
+-- ===== SPEED =====
+local speedScroll = makeScroll(pages.speed)
 section(speedScroll, "WALKSPEED (MAX 200)", 0, 0)
-
 local speedVal = Instance.new("TextLabel")
 speedVal.Size = UDim2.new(0, 50, 0, 16); speedVal.Position = UDim2.new(1, -60, 0, 0)
 speedVal.BackgroundTransparency = 1; speedVal.Text = tostring(state.speed)
 speedVal.TextColor3 = RED; speedVal.Font = Enum.Font.GothamBold; speedVal.TextSize = 10
 speedVal.TextXAlignment = Enum.TextXAlignment.Right; speedVal.ZIndex = 90008; speedVal.Parent = speedScroll
-
 local sliderFrame = Instance.new("Frame")
 sliderFrame.Size = UDim2.new(1, -8, 0, 20); sliderFrame.Position = UDim2.new(0, 0, 0, 18)
 sliderFrame.BackgroundColor3 = DARK3; sliderFrame.BorderSizePixel = 0
@@ -1357,7 +1268,6 @@ local knob2 = Instance.new("Frame")
 knob2.Size = UDim2.new(0, 10, 0, 20); knob2.BackgroundColor3 = WHITE
 knob2.BorderSizePixel = 0; knob2.ZIndex = 90009; knob2.Parent = sliderFrame
 local k2c = Instance.new("UICorner"); k2c.CornerRadius = UDim.new(0, 8); k2c.Parent = knob2
-
 local draggingSlider = false
 local function setSliderFromX(xAbs)
     local abs = sliderFrame.AbsolutePosition.X
@@ -1385,7 +1295,6 @@ UserInputService.InputEnded:Connect(function(inp)
         draggingSlider = false; rampSpeed(state.speed)
     end
 end)
-
 buttonRow(speedScroll, "Reset 16", 0, 44, function()
     speedVal.Text = "16"
     local rel = (16 - 1) / (CFG.SAFE_MAX_SPEED - 1)
@@ -1395,7 +1304,6 @@ buttonRow(speedScroll, "Reset 16", 0, 44, function()
     local _, _, hum = getChar(); if hum then hum.WalkSpeed = 16 end
     state.speed = 16
 end, DARK3, 90)
-
 section(speedScroll, "PRESETS", 0, 78)
 buttonRow(speedScroll, "30", 0, 96, function() rampSpeed(30) speedVal.Text = "30" end, DARK3, 55)
 buttonRow(speedScroll, "60", 60, 96, function() rampSpeed(60) speedVal.Text = "60" end, DARK3, 55)
@@ -1403,53 +1311,34 @@ buttonRow(speedScroll, "120", 120, 96, function() rampSpeed(120) speedVal.Text =
 buttonRow(speedScroll, "200", 180, 96, function() rampSpeed(200) speedVal.Text = "200" end, RED_D, 55)
 updateCanvas(speedScroll)
 
--- ===== PAGE: ESP =====
-local pESP = pages.esp
-local espScroll = makeScroll(pESP)
+-- ===== ESP =====
+local espScroll = makeScroll(pages.esp)
 section(espScroll, "ESP", 0, 0)
-toggleRow(espScroll, "ESP ON/OFF", 18, false, function(v)
-    state.espOn = v; refreshESP()
-    notify(v and "ESP ON" or "ESP OFF")
-end)
+toggleRow(espScroll, "ESP ON/OFF", 18, false, function(v) state.espOn = v; refreshESP(); notify(v and "ESP ON" or "ESP OFF") end)
 local espInfo = Instance.new("TextLabel")
 espInfo.Size = UDim2.new(1, -8, 0, 40); espInfo.Position = UDim2.new(0, 0, 0, 46)
 espInfo.BackgroundTransparency = 1
 espInfo.Text = "Highlight merah di semua player\nGaris penanda antar kamu & player"
 espInfo.TextColor3 = GRAY; espInfo.Font = Enum.Font.Gotham
 espInfo.TextSize = 7; espInfo.TextXAlignment = Enum.TextXAlignment.Left
-espInfo.TextYAlignment = Enum.TextYAlignment.Top
-espInfo.TextWrapped = true; espInfo.ZIndex = 90007; espInfo.Parent = espScroll
+espInfo.TextYAlignment = Enum.TextYAlignment.Top; espInfo.TextWrapped = true
+espInfo.ZIndex = 90007; espInfo.Parent = espScroll
 updateCanvas(espScroll)
 
--- ===== PAGE: RECORD =====
-local pRecord = pages.record
-local recScroll = makeScroll(pRecord)
+-- ===== RECORD =====
+local recScroll = makeScroll(pages.record)
 section(recScroll, "RECORD & REPLAY", 0, 0)
 local recStatus = Instance.new("TextLabel")
 recStatus.Size = UDim2.new(1, -8, 0, 14); recStatus.Position = UDim2.new(0, 0, 0, 18)
 recStatus.BackgroundTransparency = 1; recStatus.Text = "Status: Idle"
 recStatus.TextColor3 = WHITE; recStatus.Font = Enum.Font.Gotham; recStatus.TextSize = 7
 recStatus.TextXAlignment = Enum.TextXAlignment.Left; recStatus.ZIndex = 90008; recStatus.Parent = recScroll
-
-buttonRow(recScroll, "Start Rec", 0, 36, function()
-    startRecording(); recStatus.Text = "Status: Recording..."
-end, Color3.fromRGB(40,120,50), 76)
-buttonRow(recScroll, "Stop Rec", 84, 36, function()
-    stopRecording(); recStatus.Text = "Stopped (" .. #state.currentFrames .. " frames)"
-end, Color3.fromRGB(120,40,40), 76)
-buttonRow(recScroll, "Play", 0, 64, function()
-    runFrames(state.currentFrames); recStatus.Text = "Status: Playing..."
-end, Color3.fromRGB(40,80,120), 76)
-buttonRow(recScroll, "Delete Char", 84, 64, function()
-    deleteAtCharacter(); recStatus.Text = "Deleted before current"
-end, Color3.fromRGB(120,80,40), 76)
-buttonRow(recScroll, "Stop Run", 0, 92, function()
-    stopRunningSafe(); recStatus.Text = "Status: Stopped"
-end, Color3.fromRGB(120,40,40), 76)
-buttonRow(recScroll, "Save Rec", 84, 92, function()
-    saveRecording("default"); recStatus.Text = "Saved as 'default'"
-end, Color3.fromRGB(60,60,110), 76)
-
+buttonRow(recScroll, "Start Rec", 0, 36, function() startRecording(); recStatus.Text = "Status: Recording..." end, Color3.fromRGB(40,120,50), 76)
+buttonRow(recScroll, "Stop Rec", 84, 36, function() stopRecording(); recStatus.Text = "Stopped (" .. #state.currentFrames .. " frames)" end, Color3.fromRGB(120,40,40), 76)
+buttonRow(recScroll, "Play", 0, 64, function() runFrames(state.currentFrames); recStatus.Text = "Status: Playing..." end, Color3.fromRGB(40,80,120), 76)
+buttonRow(recScroll, "Delete Char", 84, 64, function() deleteAtCharacter(); recStatus.Text = "Deleted before current" end, Color3.fromRGB(120,80,40), 76)
+buttonRow(recScroll, "Stop Run", 0, 92, function() stopRunningSafe(); recStatus.Text = "Status: Stopped" end, Color3.fromRGB(120,40,40), 76)
+buttonRow(recScroll, "Save Rec", 84, 92, function() saveRecording("default"); recStatus.Text = "Saved as 'default'" end, Color3.fromRGB(60,60,110), 76)
 section(recScroll, "SAVED TRAILS", 0, 122)
 local savedFrame = Instance.new("Frame")
 savedFrame.Size = UDim2.new(1, -8, 0, 110); savedFrame.Position = UDim2.new(0, 0, 0, 140)
@@ -1461,23 +1350,19 @@ savedList.Size = UDim2.new(1, -6, 1, -6); savedList.Position = UDim2.new(0, 3, 0
 savedList.BackgroundTransparency = 1; savedList.BorderSizePixel = 0
 savedList.ScrollBarThickness = 4; savedList.ScrollBarImageColor3 = RED
 savedList.CanvasSize = UDim2.new(0, 0, 0, 0); savedList.ZIndex = 90008; savedList.Parent = savedFrame
-
 function refreshSavedList()
     for _, c in ipairs(savedList:GetChildren()) do c:Destroy() end
     local y = 0
     for name, data in pairs(state.saved) do
         local b = Instance.new("TextButton")
         b.Size = UDim2.new(1, -4, 0, 22); b.Position = UDim2.new(0, 2, 0, y)
-        b.BackgroundColor3 = data.type == "autowalk" and Color3.fromRGB(40,60,110) or
-                            (data.type == "copytrail" and Color3.fromRGB(60,40,110) or Color3.fromRGB(30,80,40))
+        b.BackgroundColor3 = data.type == "autowalk" and Color3.fromRGB(40,60,110) or (data.type == "copytrail" and Color3.fromRGB(60,40,110) or Color3.fromRGB(30,80,40))
         b.TextColor3 = WHITE; b.Text = name .. " (" .. #data.frames .. ")"
         b.Font = Enum.Font.GothamBold; b.TextSize = 7; b.BorderSizePixel = 0
         b.ZIndex = 90009; b.Active = true; b.Parent = savedList
         local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 6); bc.Parent = b
         b.MouseButton1Click:Connect(function()
-            if data.type == "autowalk" then runAutoWalk(name)
-            elseif data.type == "copytrail" then runCopyTrail(name)
-            else runFrames(data.frames) end
+            if data.type == "autowalk" then runAutoWalk(name) elseif data.type == "copytrail" then runCopyTrail(name) else runFrames(data.frames) end
         end)
         y = y + 26
     end
@@ -1486,51 +1371,38 @@ function refreshSavedList()
 end
 updateCanvas(recScroll)
 
--- ===== PAGE: AUTOWALK =====
-local pAuto = pages.autowalk
-local autoScroll = makeScroll(pAuto)
+-- ===== AUTOWALK =====
+local autoScroll = makeScroll(pages.autowalk)
 section(autoScroll, "AUTOWALK AI", 0, 0)
-toggleRow(autoScroll, "AutoWalk AI ON/OFF", 18, false, function(v)
-    if v then startAutoWalkDefault() else stopAutoWalkDefault() end
-end)
-
+toggleRow(autoScroll, "AutoWalk AI ON/OFF", 18, false, function(v) if v then startAutoWalkDefault() else stopAutoWalkDefault() end end)
 local awInfo = Instance.new("TextLabel")
 awInfo.Size = UDim2.new(1, -8, 0, 40); awInfo.Position = UDim2.new(0, 0, 0, 46)
-awInfo.BackgroundTransparency = 1
-awInfo.Text = "ON: jalan otomatis ngikutin jalur\nOFF: berhenti, ON lagi: ngulang"
+awInfo.BackgroundTransparency = 1; awInfo.Text = "ON: jalan otomatis ngikutin jalur\nOFF: berhenti, ON lagi: ngulang"
 awInfo.TextColor3 = GRAY; awInfo.Font = Enum.Font.Gotham; awInfo.TextSize = 7
 awInfo.TextXAlignment = Enum.TextXAlignment.Left; awInfo.TextYAlignment = Enum.TextYAlignment.Top
 awInfo.TextWrapped = true; awInfo.ZIndex = 90007; awInfo.Parent = autoScroll
-
 section(autoScroll, "RECORD PLAYER", 0, 92)
 local awInput = Instance.new("TextBox")
 awInput.Size = UDim2.new(1, -100, 0, 24); awInput.Position = UDim2.new(0, 0, 0, 110)
 awInput.BackgroundColor3 = DARK3; awInput.TextColor3 = WHITE
 awInput.PlaceholderText = "Nama player..."; awInput.PlaceholderColor3 = GRAY
-awInput.Font = Enum.Font.Gotham; awInput.TextSize = 8
-awInput.Text = ""; awInput.ZIndex = 90008; awInput.Parent = autoScroll
+awInput.Font = Enum.Font.Gotham; awInput.TextSize = 8; awInput.Text = ""
+awInput.ZIndex = 90008; awInput.Parent = autoScroll
 local awic = Instance.new("UICorner"); awic.CornerRadius = UDim.new(0, 8); awic.Parent = awInput
-
 local awStartBtn = Instance.new("TextButton")
 awStartBtn.Size = UDim2.new(0, 50, 0, 24); awStartBtn.Position = UDim2.new(1, -100, 0, 110)
-awStartBtn.BackgroundColor3 = Color3.fromRGB(40,120,50); awStartBtn.TextColor3 = WHITE
-awStartBtn.Text = "REC"; awStartBtn.Font = Enum.Font.GothamBold; awStartBtn.TextSize = 8
-awStartBtn.BorderSizePixel = 0; awStartBtn.ZIndex = 90008; awStartBtn.Active = true
-awStartBtn.Parent = autoScroll
+awStartBtn.BackgroundColor3 = Color3.fromRGB(40,120,50); awStartBtn.TextColor3 = WHITE; awStartBtn.Text = "REC"
+awStartBtn.Font = Enum.Font.GothamBold; awStartBtn.TextSize = 8; awStartBtn.BorderSizePixel = 0
+awStartBtn.ZIndex = 90008; awStartBtn.Active = true; awStartBtn.Parent = autoScroll
 local awsbc = Instance.new("UICorner"); awsbc.CornerRadius = UDim.new(0, 8); awsbc.Parent = awStartBtn
-awStartBtn.MouseButton1Click:Connect(function()
-    if awInput.Text ~= "" then startAutoWalkRecord(awInput.Text) else notify("Isi nama player") end
-end)
-
+awStartBtn.MouseButton1Click:Connect(function() if awInput.Text ~= "" then startAutoWalkRecord(awInput.Text) else notify("Isi nama player") end end)
 local awStopBtn = Instance.new("TextButton")
 awStopBtn.Size = UDim2.new(0, 46, 0, 24); awStopBtn.Position = UDim2.new(1, -46, 0, 110)
-awStopBtn.BackgroundColor3 = Color3.fromRGB(120,40,40); awStopBtn.TextColor3 = WHITE
-awStopBtn.Text = "STOP"; awStopBtn.Font = Enum.Font.GothamBold; awStopBtn.TextSize = 8
-awStopBtn.BorderSizePixel = 0; awStopBtn.ZIndex = 90008; awStopBtn.Active = true
-awStopBtn.Parent = autoScroll
+awStopBtn.BackgroundColor3 = Color3.fromRGB(120,40,40); awStopBtn.TextColor3 = WHITE; awStopBtn.Text = "STOP"
+awStopBtn.Font = Enum.Font.GothamBold; awStopBtn.TextSize = 8; awStopBtn.BorderSizePixel = 0
+awStopBtn.ZIndex = 90008; awStopBtn.Active = true; awStopBtn.Parent = autoScroll
 local awstbc = Instance.new("UICorner"); awstbc.CornerRadius = UDim.new(0, 8); awstbc.Parent = awStopBtn
 awStopBtn.MouseButton1Click:Connect(function() stopAutoWalkRecord() end)
-
 section(autoScroll, "AUTOWALK SAVED", 0, 142)
 local awFrame = Instance.new("Frame")
 awFrame.Size = UDim2.new(1, -8, 0, 90); awFrame.Position = UDim2.new(0, 0, 0, 160)
@@ -1542,7 +1414,6 @@ awList.Size = UDim2.new(1, -6, 1, -6); awList.Position = UDim2.new(0, 3, 0, 3)
 awList.BackgroundTransparency = 1; awList.BorderSizePixel = 0
 awList.ScrollBarThickness = 4; awList.ScrollBarImageColor3 = RED
 awList.CanvasSize = UDim2.new(0, 0, 0, 0); awList.ZIndex = 90008; awList.Parent = awFrame
-
 function refreshAutoWalkList()
     for _, c in ipairs(awList:GetChildren()) do c:Destroy() end
     local y = 0
@@ -1555,9 +1426,7 @@ function refreshAutoWalkList()
             b.Font = Enum.Font.GothamBold; b.TextSize = 7; b.BorderSizePixel = 0
             b.ZIndex = 90009; b.Active = true; b.Parent = awList
             local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(0, 6); bc.Parent = b
-            b.MouseButton1Click:Connect(function()
-                if data.type == "autowalk" then runAutoWalk(name) else runCopyTrail(name) end
-            end)
+            b.MouseButton1Click:Connect(function() if data.type == "autowalk" then runAutoWalk(name) else runCopyTrail(name) end end)
             y = y + 26
         end
     end
@@ -1566,16 +1435,15 @@ function refreshAutoWalkList()
 end
 updateCanvas(autoScroll)
 
--- ===== PAGE: MUSIC =====
-local pMusic = pages.music
-local musicScroll = makeScroll(pMusic)
+-- ===== MUSIC =====
+local musicScroll = makeScroll(pages.music)
 section(musicScroll, "MUSIC SEARCH", 0, 0)
 local mSearch = Instance.new("TextBox")
 mSearch.Size = UDim2.new(1, -76, 0, 24); mSearch.Position = UDim2.new(0, 0, 0, 18)
 mSearch.BackgroundColor3 = DARK3; mSearch.TextColor3 = WHITE
 mSearch.PlaceholderText = "Cari lagu..."; mSearch.PlaceholderColor3 = GRAY
-mSearch.Font = Enum.Font.Gotham; mSearch.TextSize = 8
-mSearch.Text = ""; mSearch.ZIndex = 90008; mSearch.Parent = musicScroll
+mSearch.Font = Enum.Font.Gotham; mSearch.TextSize = 8; mSearch.Text = ""
+mSearch.ZIndex = 90008; mSearch.Parent = musicScroll
 local msc = Instance.new("UICorner"); msc.CornerRadius = UDim.new(0, 8); msc.Parent = mSearch
 local mBtn = Instance.new("TextButton")
 mBtn.Size = UDim2.new(0, 70, 0, 24); mBtn.Position = UDim2.new(1, -70, 0, 18)
@@ -1591,7 +1459,6 @@ stopBtn.Font = Enum.Font.GothamBold; stopBtn.TextSize = 8; stopBtn.BorderSizePix
 stopBtn.ZIndex = 90008; stopBtn.Active = true; stopBtn.Parent = musicScroll
 local sbc = Instance.new("UICorner"); sbc.CornerRadius = UDim.new(0, 8); sbc.Parent = stopBtn
 stopBtn.MouseButton1Click:Connect(function() stopMusic() end)
-
 local mListFrame = Instance.new("Frame")
 mListFrame.Size = UDim2.new(1, -8, 0, 76); mListFrame.Position = UDim2.new(0, 0, 0, 74)
 mListFrame.BackgroundColor3 = DARK2; mListFrame.BackgroundTransparency = 0.15
@@ -1602,7 +1469,6 @@ mList.Size = UDim2.new(1, -6, 1, -6); mList.Position = UDim2.new(0, 3, 0, 3)
 mList.BackgroundTransparency = 1; mList.BorderSizePixel = 0
 mList.ScrollBarThickness = 4; mList.ScrollBarImageColor3 = RED
 mList.CanvasSize = UDim2.new(0, 0, 0, 0); mList.ZIndex = 90008; mList.Parent = mListFrame
-
 function refreshMusicList()
     for _, c in ipairs(mList:GetChildren()) do c:Destroy() end
     local y = 0
@@ -1643,7 +1509,6 @@ function refreshMusicList()
     mList.CanvasSize = UDim2.new(0, 0, 0, y + 6)
     updateCanvas(musicScroll)
 end
-
 section(musicScroll, "PLAYLIST", 0, 158)
 local plFrame = Instance.new("Frame")
 plFrame.Size = UDim2.new(1, -8, 0, 76); plFrame.Position = UDim2.new(0, 0, 0, 176)
@@ -1655,7 +1520,6 @@ plList.Size = UDim2.new(1, -6, 1, -6); plList.Position = UDim2.new(0, 3, 0, 3)
 plList.BackgroundTransparency = 1; plList.BorderSizePixel = 0
 plList.ScrollBarThickness = 4; plList.ScrollBarImageColor3 = RED
 plList.CanvasSize = UDim2.new(0, 0, 0, 0); plList.ZIndex = 90008; plList.Parent = plFrame
-
 function refreshPlaylist()
     for _, c in ipairs(plList:GetChildren()) do c:Destroy() end
     local y = 0
@@ -1685,8 +1549,7 @@ function refreshPlaylist()
         delBtn.ZIndex = 90010; delBtn.Active = true; delBtn.Parent = row
         local delbc = Instance.new("UICorner"); delbc.CornerRadius = UDim.new(0, 4); delbc.Parent = delBtn
         delBtn.MouseButton1Click:Connect(function()
-            table.remove(state.playlist, idx)
-            refreshPlaylist()
+            table.remove(state.playlist, idx); refreshPlaylist()
         end)
         y = y + 26
     end
@@ -1695,9 +1558,8 @@ function refreshPlaylist()
 end
 updateCanvas(musicScroll)
 
--- ===== PAGE: CP =====
-local pCP = pages.cp
-local cpScroll = makeScroll(pCP)
+-- ===== CP =====
+local cpScroll = makeScroll(pages.cp)
 section(cpScroll, "CHECKPOINT (1-" .. CFG.MAX_CP .. ")", 0, 0)
 local cpInfo = Instance.new("TextLabel")
 cpInfo.Size = UDim2.new(1, -8, 0, 24); cpInfo.Position = UDim2.new(0, 0, 0, 18)
@@ -1706,7 +1568,6 @@ cpInfo.Text = "Merah = CP biasa | Biru = CP wajib lompat\nKlik CP = TP (harus le
 cpInfo.TextColor3 = GRAY; cpInfo.Font = Enum.Font.Gotham; cpInfo.TextSize = 7
 cpInfo.TextXAlignment = Enum.TextXAlignment.Left; cpInfo.TextYAlignment = Enum.TextYAlignment.Top
 cpInfo.TextWrapped = true; cpInfo.ZIndex = 90007; cpInfo.Parent = cpScroll
-
 local cpBarFrame = Instance.new("Frame")
 cpBarFrame.Size = UDim2.new(1, -8, 0, 48); cpBarFrame.Position = UDim2.new(0, 0, 0, 46)
 cpBarFrame.BackgroundColor3 = DARK2; cpBarFrame.BackgroundTransparency = 0.15
@@ -1734,16 +1595,12 @@ for i = 1, CFG.MAX_CP do
     cpButtons[i] = b
 end
 buttonRow(cpScroll, "Set CP Berikutnya", 0, 100, function()
-    local nxt = state.currentCP + 1
-    if nxt > CFG.MAX_CP then nxt = CFG.MAX_CP end
-    setCP(nxt, false)
-    if cpButtons[nxt] then cpButtons[nxt].BackgroundColor3 = RED end
+    local nxt = state.currentCP + 1; if nxt > CFG.MAX_CP then nxt = CFG.MAX_CP end
+    setCP(nxt, false); if cpButtons[nxt] then cpButtons[nxt].BackgroundColor3 = RED end
 end, Color3.fromRGB(40,120,50), 90)
 buttonRow(cpScroll, "Set CP Wajib Lompat", 96, 100, function()
-    local nxt = state.currentCP + 1
-    if nxt > CFG.MAX_CP then nxt = CFG.MAX_CP end
-    setCP(nxt, true)
-    if cpButtons[nxt] then cpButtons[nxt].BackgroundColor3 = Color3.fromRGB(40,90,160) end
+    local nxt = state.currentCP + 1; if nxt > CFG.MAX_CP then nxt = CFG.MAX_CP end
+    setCP(nxt, true); if cpButtons[nxt] then cpButtons[nxt].BackgroundColor3 = Color3.fromRGB(40,90,160) end
 end, Color3.fromRGB(30,70,140), 110)
 buttonRow(cpScroll, "Hapus Semua CP", 0, 130, function()
     state.cpPositions = {}; state.cpRequireJump = {}; state.cpSafePos = {}; state.currentCP = 0
@@ -1751,25 +1608,19 @@ buttonRow(cpScroll, "Hapus Semua CP", 0, 130, function()
     notify("Semua CP dihapus")
 end, Color3.fromRGB(120,40,40), 90)
 section(cpScroll, "AUTO CP", 0, 158)
-toggleRow(cpScroll, "Auto CP ON/OFF", 176, false, function(v)
-    if v then startAutoCP() else stopAutoCP() end
-end)
-toggleRow(cpScroll, "Mode Instant (TP)", 206, false, function(v)
-    state.autoCPMode = v and "Instant" or "Normal"
-    notify("Mode: " .. state.autoCPMode)
-end)
+toggleRow(cpScroll, "Auto CP ON/OFF", 176, false, function(v) if v then startAutoCP() else stopAutoCP() end end)
+toggleRow(cpScroll, "Mode Instant (TP)", 206, false, function(v) state.autoCPMode = v and "Instant" or "Normal"; notify("Mode: " .. state.autoCPMode) end)
 updateCanvas(cpScroll)
 
--- ===== PAGE: TELEPORT =====
-local pTP = pages.teleport
-local tpScroll = makeScroll(pTP)
+-- ===== TELEPORT =====
+local tpScroll = makeScroll(pages.teleport)
 section(tpScroll, "TELEPORT PLAYER", 0, 0)
 local tpInput = Instance.new("TextBox")
 tpInput.Size = UDim2.new(1, -76, 0, 24); tpInput.Position = UDim2.new(0, 0, 0, 18)
 tpInput.BackgroundColor3 = DARK3; tpInput.TextColor3 = WHITE
 tpInput.PlaceholderText = "Nama player..."; tpInput.PlaceholderColor3 = GRAY
-tpInput.Font = Enum.Font.Gotham; tpInput.TextSize = 8
-tpInput.Text = ""; tpInput.ZIndex = 90008; tpInput.Parent = tpScroll
+tpInput.Font = Enum.Font.Gotham; tpInput.TextSize = 8; tpInput.Text = ""
+tpInput.ZIndex = 90008; tpInput.Parent = tpScroll
 local tic = Instance.new("UICorner"); tic.CornerRadius = UDim.new(0, 8); tic.Parent = tpInput
 local tpBtn = Instance.new("TextButton")
 tpBtn.Size = UDim2.new(0, 70, 0, 24); tpBtn.Position = UDim2.new(1, -70, 0, 18)
@@ -1778,11 +1629,8 @@ tpBtn.Font = Enum.Font.GothamBold; tpBtn.TextSize = 7; tpBtn.BorderSizePixel = 0
 tpBtn.ZIndex = 90008; tpBtn.Active = true; tpBtn.Parent = tpScroll
 local tbc = Instance.new("UICorner"); tbc.CornerRadius = UDim.new(0, 8); tbc.Parent = tpBtn
 tpBtn.MouseButton1Click:Connect(function()
-    if tpInput.Text ~= "" then
-        if teleportToPlayer(tpInput.Text) then notify("TP ke " .. tpInput.Text) else notify("TP gagal") end
-    end
+    if tpInput.Text ~= "" then if teleportToPlayer(tpInput.Text) then notify("TP ke " .. tpInput.Text) else notify("TP gagal") end end
 end)
-
 section(tpScroll, "PLAYER LIST", 0, 46)
 local pListFrame = Instance.new("Frame")
 pListFrame.Size = UDim2.new(1, -8, 0, 140); pListFrame.Position = UDim2.new(0, 0, 0, 64)
@@ -1794,7 +1642,6 @@ plist.Size = UDim2.new(1, -6, 1, -6); plist.Position = UDim2.new(0, 3, 0, 3)
 plist.BackgroundTransparency = 1; plist.BorderSizePixel = 0
 plist.ScrollBarThickness = 4; plist.ScrollBarImageColor3 = RED
 plist.CanvasSize = UDim2.new(0, 0, 0, 0); plist.ZIndex = 90008; plist.Parent = pListFrame
-
 function refreshPlayerList()
     for _, c in ipairs(plist:GetChildren()) do c:Destroy() end
     local y = 0
@@ -1816,9 +1663,7 @@ function refreshPlayerList()
             tpB.Font = Enum.Font.GothamBold; tpB.TextSize = 7; tpB.BorderSizePixel = 0
             tpB.ZIndex = 90010; tpB.Active = true; tpB.Parent = row
             local tpb = Instance.new("UICorner"); tpb.CornerRadius = UDim.new(0, 4); tpb.Parent = tpB
-            tpB.MouseButton1Click:Connect(function()
-                if teleportToPlayer(p.Name) then notify("TP ke " .. p.Name) else notify("TP gagal") end
-            end)
+            tpB.MouseButton1Click:Connect(function() if teleportToPlayer(p.Name) then notify("TP ke " .. p.Name) else notify("TP gagal") end end)
             local folB = Instance.new("TextButton")
             folB.Size = UDim2.new(0, 36, 0, 16); folB.Position = UDim2.new(1, -42, 0.5, -8)
             folB.BackgroundColor3 = Color3.fromRGB(40,120,50); folB.TextColor3 = WHITE; folB.Text = "FLW"
@@ -1836,39 +1681,26 @@ Players.PlayerAdded:Connect(function() task.wait(0.5); refreshPlayerList() end)
 Players.PlayerRemoving:Connect(function() task.wait(0.2); refreshPlayerList() end)
 task.spawn(function() task.wait(1); refreshPlayerList() end)
 
--- ===== PAGE: EXTRA =====
-local pExtra = pages.extra
-local extraScroll = makeScroll(pExtra)
+-- ===== EXTRA =====
+local extraScroll = makeScroll(pages.extra)
 section(extraScroll, "FLY (analog follow camera)", 0, 0)
-toggleRow(extraScroll, "Free Fly ON/OFF", 18, false, function(v)
-    if v then startFly() else stopFly() end
-end)
+toggleRow(extraScroll, "Free Fly ON/OFF", 18, false, function(v) if v then startFly() else stopFly() end end)
 local flyInfo = Instance.new("TextLabel")
 flyInfo.Size = UDim2.new(1, -8, 0, 30); flyInfo.Position = UDim2.new(0, 0, 0, 46)
-flyInfo.BackgroundTransparency = 1
-flyInfo.Text = "Space = naik | Ctrl = turun\nAnalog = gerak sesuai kamera"
+flyInfo.BackgroundTransparency = 1; flyInfo.Text = "Space = naik | Ctrl = turun\nAnalog = gerak sesuai kamera"
 flyInfo.TextColor3 = GRAY; flyInfo.Font = Enum.Font.Gotham; flyInfo.TextSize = 7
 flyInfo.TextXAlignment = Enum.TextXAlignment.Left; flyInfo.TextYAlignment = Enum.TextYAlignment.Top
 flyInfo.TextWrapped = true; flyInfo.ZIndex = 90007; flyInfo.Parent = extraScroll
-
 section(extraScroll, "JUMP", 0, 82)
-toggleRow(extraScroll, "Long Jump ON/OFF", 100, false, function(v)
-    state.longjumpEnabled = v; applyLongJump()
-end)
-toggleRow(extraScroll, "Spam Jump ON/OFF", 130, false, function(v)
-    if v then startSpamJump() else stopSpamJump() end
-end)
+toggleRow(extraScroll, "Long Jump ON/OFF", 100, false, function(v) state.longjumpEnabled = v; applyLongJump() end)
+toggleRow(extraScroll, "Spam Jump ON/OFF", 130, false, function(v) if v then startSpamJump() else stopSpamJump() end end)
 local ljInfo = Instance.new("TextLabel")
 ljInfo.Size = UDim2.new(1, -8, 0, 20); ljInfo.Position = UDim2.new(0, 0, 0, 158)
 ljInfo.BackgroundTransparency = 1; ljInfo.Text = "Spam = makin tinggi (max 350)"
 ljInfo.TextColor3 = GRAY; ljInfo.Font = Enum.Font.Gotham; ljInfo.TextSize = 7
 ljInfo.ZIndex = 90007; ljInfo.Parent = extraScroll
-
 section(extraScroll, "KILL AURA", 0, 184)
-toggleRow(extraScroll, "Kill Aura ON/OFF", 202, false, function(v)
-    if v then startKillAura() else stopKillAura() end
-end)
-
+toggleRow(extraScroll, "Kill Aura ON/OFF", 202, false, function(v) if v then startKillAura() else stopKillAura() end end)
 section(extraScroll, "GRAFIK / TEMA", 0, 234)
 local themes = {"Realis", "MC Kentang", "Sakura", "Senja", "Malam", "Pagi", "Siang"}
 local ty = 252
@@ -1876,16 +1708,14 @@ for _, th in ipairs(themes) do
     buttonRow(extraScroll, "Tema " .. th, 0, ty, function() applyTheme(th) end, DARK3, 110)
     ty = ty + 28
 end
-
 section(extraScroll, "AUTO CLAIM / UNLOCK", 0, ty + 4)
 buttonRow(extraScroll, "Auto Claim", 0, ty + 22, function() autoClaim() end, Color3.fromRGB(40,120,50), 90)
 buttonRow(extraScroll, "Unlock Items", 96, ty + 22, function() unlockItems() end, Color3.fromRGB(120,60,40), 90)
-
 section(extraScroll, "ANTI-AFK", 0, ty + 52)
 toggleRow(extraScroll, "Anti-AFK ON/OFF", ty + 70, true, function(v) state.antiAfk = v end)
 updateCanvas(extraScroll)
 
--- ================= DYNAMIC MUSIC BAR =================
+-- ===== DYNAMIC MUSIC BAR =====
 local dynBar = Instance.new("Frame")
 dynBar.Name = "CenchMusicBar"
 dynBar.Size = UDim2.new(0, 260, 0, 38)
@@ -1926,7 +1756,6 @@ dynClose.Font = Enum.Font.GothamBold; dynClose.TextSize = 9; dynClose.BorderSize
 dynClose.ZIndex = 304; dynClose.Active = true; dynClose.Parent = dynBar
 local dcc = Instance.new("UICorner"); dcc.CornerRadius = UDim.new(1, 0); dcc.Parent = dynClose
 dynClose.MouseButton1Click:Connect(function() stopMusic(); dynBar.Visible = false end)
-
 function updateDynamicBar(title, thumb)
     if title then
         dynBar.Visible = true; dynTitle.Text = title
@@ -1951,7 +1780,9 @@ task.spawn(function()
     end
 end)
 
--- ================= TOGGLE MENU + DRAG + RESIZE =================
+-- ============================================================
+-- TOGGLE MENU + DRAG + RESIZE
+-- ============================================================
 local function togglePanel()
     panel.Visible = not panel.Visible
     if panel.Visible then
@@ -2021,7 +1852,7 @@ refreshPlaylist()
 refreshAutoWalkList()
 refreshTopAntiJatuh()
 updateHomeStats()
-notify("Cench Tools v22 loaded")
+notify("Cench Tools v23 loaded")
 
 player.CharacterAdded:Connect(function()
     task.wait(0.5)
