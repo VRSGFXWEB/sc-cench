@@ -1,4 +1,4 @@
--- CenchTools v12.0 -- Merah Hitam | 404hub UI | Fly Fix | Auto Gendong | Kill Aura
+-- CenchTools v13.0 -- MERAH HITAM | 404hub UI | ALL FIX
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -225,6 +225,7 @@ local function applyLongJump()
     else hum.JumpPower = 50 end
 end
 
+-- KILL AURA (FIX: no `continue`)
 local function startKillAura()
     if state.killAuraThread then task.cancel(state.killAuraThread); state.killAuraThread = nil end
     state.killAuraEnabled = true
@@ -232,22 +233,24 @@ local function startKillAura()
     state.killAuraThread = task.spawn(function()
         while state.killAuraEnabled do
             task.wait(state.killAuraCooldown)
-            local _, rp = getChar(); if not rp then continue end
-            for _, p in ipairs(Players:GetPlayers()) do
-                if p ~= player and p.Character then
-                    local prp = p.Character:FindFirstChild("HumanoidRootPart")
-                    local phum = p.Character:FindFirstChildOfClass("Humanoid")
-                    if prp and phum and phum.Health > 0 then
-                        if (prp.Position - rp.Position).Magnitude <= state.killAuraRadius then
-                            pcall(function() phum:TakeDamage(phum.MaxHealth) end)
-                            pcall(function()
-                                local bv = Instance.new("BodyVelocity")
-                                bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
-                                bv.Velocity = (prp.Position - rp.Position).Unit * state.killAuraPower + Vector3.new(0, 80, 0)
-                                bv.Parent = prp
-                                task.delay(0.3, function() bv:Destroy() end)
-                            end)
-                            state.stats.totalKills = state.stats.totalKills + 1
+            local _, rp = getChar()
+            if rp then
+                for _, p in ipairs(Players:GetPlayers()) do
+                    if p ~= player and p.Character then
+                        local prp = p.Character:FindFirstChild("HumanoidRootPart")
+                        local phum = p.Character:FindFirstChildOfClass("Humanoid")
+                        if prp and phum and phum.Health > 0 then
+                            if (prp.Position - rp.Position).Magnitude <= state.killAuraRadius then
+                                pcall(function() phum:TakeDamage(phum.MaxHealth) end)
+                                pcall(function()
+                                    local bv = Instance.new("BodyVelocity")
+                                    bv.MaxForce = Vector3.new(1e6, 1e6, 1e6)
+                                    bv.Velocity = (prp.Position - rp.Position).Unit * state.killAuraPower + Vector3.new(0, 80, 0)
+                                    bv.Parent = prp
+                                    task.delay(0.3, function() bv:Destroy() end)
+                                end)
+                                state.stats.totalKills = state.stats.totalKills + 1
+                            end
                         end
                     end
                 end
@@ -286,6 +289,7 @@ local function stopFollow()
     notify("Follow OFF")
 end
 
+-- AUTO GENDONG DETECTOR
 local function checkCarry()
     local c, rp, hum = getChar(); if not c or not rp then return end
     local carriedBy = nil
@@ -338,6 +342,7 @@ local function checkCarry()
 end
 task.spawn(function() while true do task.wait(0.3); pcall(checkCarry) end end)
 
+-- AUTOWALK
 local function hideAutoWalkStopBtn()
     if state.autoWalkStopBtn then pcall(function() state.autoWalkStopBtn:Destroy() end); state.autoWalkStopBtn = nil end
 end
@@ -352,7 +357,6 @@ local function showAutoWalkStopBtn()
     btn.Parent = gui
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 10); c.Parent = btn
     local s = Instance.new("UIStroke"); s.Color = WHITE; s.Thickness = 1.5; s.Transparency = 0.4; s.Parent = btn
-    btn.Activated:Connect(function() stopAutoWalkDefault() end)
     btn.MouseButton1Click:Connect(function() stopAutoWalkDefault() end)
     state.autoWalkStopBtn = btn
 end
@@ -370,7 +374,7 @@ local function startAutoWalkDefault(frames)
     state.autoWalkRunThread = task.spawn(function()
         local f = frames
         if not f or #f < 2 then
-            for name, data in pairs(state.saved) do
+            for _, data in pairs(state.saved) do
                 if data.type == "autowalk" and #data.frames >= 2 then f = data.frames break end
             end
         end
@@ -411,7 +415,6 @@ local function startAutoWalkDefault(frames)
         state.autoWalkDefaultActive = false; hideAutoWalkStopBtn(); notify("AutoWalk AI OFF")
     end)
 end
-
 local function startAutoWalkRecord(targetName)
     if state.autoWalkRec then stopAutoWalkRecord() end
     state.autoWalkRec = true; state.autoWalkRecTarget = targetName; state.autoWalkRecFrames = {}
@@ -444,12 +447,8 @@ local function stopAutoWalkRecord()
         notify("Saved " .. key .. " (" .. #state.autoWalkRecFrames .. " frames)")
     else notify("AutoWalk record terlalu pendek") end
 end
-local function runAutoWalk(savedName)
-    local data = state.saved[savedName]
-    if not data or data.type ~= "autowalk" then notify("AutoWalk tidak ditemukan"); return end
-    startAutoWalkDefault(data.frames)
-end
 
+-- AUTO RESPAWN + CP
 local function saveSafePos()
     local _, rp = getChar()
     if rp then
@@ -495,17 +494,7 @@ task.spawn(function()
     end
 end)
 
-local function setCP(num, requireJump)
-    local _, rp = getChar(); if not rp then return end
-    if num < 1 or num > CFG.MAX_CP then return end
-    state.cpPositions[num] = rp.CFrame
-    state.cpRequireJump[num] = requireJump or false
-    state.cpSafePos[num] = rp.CFrame
-    if state.currentCP < num then state.currentCP = num end
-    state.stats.totalCP = math.max(state.stats.totalCP, num)
-    notify("CP " .. num .. " tersimpan" .. (requireJump and " (wajib lompat)" or ""))
-end
-
+-- AUTO CP
 local function showAutoCPBar()
     if state.autoCPBar then state.autoCPBar:Destroy() end
     local bar = Instance.new("Frame")
@@ -527,12 +516,10 @@ local function showAutoCPBar()
     stopBtn.BorderSizePixel = 0; stopBtn.ZIndex = 652; stopBtn.Active = true; stopBtn.AutoButtonColor = true
     stopBtn.Parent = bar
     local sb = Instance.new("UICorner"); sb.CornerRadius = UDim.new(0, 8); sb.Parent = stopBtn
-    stopBtn.Activated:Connect(function() stopAutoCP() end)
     stopBtn.MouseButton1Click:Connect(function() stopAutoCP() end)
     state.autoCPBar = bar
     return lbl
 end
-
 local function stopAutoCP()
     state.autoCPEnabled = false
     if state.autoCPThread then task.cancel(state.autoCPThread); state.autoCPThread = nil end
@@ -540,7 +527,6 @@ local function stopAutoCP()
     local _, _, hum = getChar(); if hum then hum:Move(Vector3.zero) end
     notify("Auto CP OFF")
 end
-
 local function startAutoCP()
     if state.autoCPThread then task.cancel(state.autoCPThread); state.autoCPThread = nil end
     state.autoCPEnabled = true
@@ -808,7 +794,6 @@ local function fetchBackupFromGithub(silent)
         return false
     end)
 end
-
 local function restoreData()
     local ok, raw = pcall(function() return getclipboard() end)
     if ok and raw and raw ~= "" then
@@ -853,13 +838,15 @@ local pstroke = Instance.new("UIStroke"); pstroke.Color = RED; pstroke.Thickness
 
 local bgFallback = Instance.new("Frame")
 bgFallback.Size = UDim2.new(1, 0, 1, 0); bgFallback.BackgroundColor3 = Color3.fromRGB(28, 10, 12)
-bgFallback.BackgroundTransparency = 0.15; bgFallback.BorderSizePixel = 0; bgFallback.ZIndex = 51; bgFallback.Parent = panel
+bgFallback.BackgroundTransparency = 0.15; bgFallback.BorderSizePixel = 0; bgFallback.ZIndex = 51; bgFallback.Active = false
+bgFallback.Parent = panel
 local bfc = Instance.new("UICorner"); bfc.CornerRadius = UDim.new(0, 14); bfc.Parent = bgFallback
 
 local bgImg = Instance.new("ImageLabel")
 bgImg.Size = UDim2.new(1, 0, 1, 0); bgImg.BackgroundTransparency = 1
 bgImg.Image = CFG.BG_URL; bgImg.ScaleType = Enum.ScaleType.Crop
-bgImg.ImageTransparency = 0.3; bgImg.ZIndex = 52; bgImg.Parent = panel
+bgImg.ImageTransparency = 0.3; bgImg.ZIndex = 52; bgImg.Active = false
+bgImg.Parent = panel
 local bgc = Instance.new("UICorner"); bgc.CornerRadius = UDim.new(0, 14); bgc.Parent = bgImg
 
 local header = Instance.new("Frame")
@@ -881,7 +868,7 @@ title.TextXAlignment = Enum.TextXAlignment.Left; title.ZIndex = 56; title.Parent
 
 local ver = Instance.new("TextLabel")
 ver.Size = UDim2.new(0, 100, 0, 12); ver.Position = UDim2.new(0, 44, 0, 24)
-ver.BackgroundTransparency = 1; ver.Text = "v12.0 | Merah Hitam"; ver.TextColor3 = GRAY
+ver.BackgroundTransparency = 1; ver.Text = "v13.0 | Merah Hitam"; ver.TextColor3 = GRAY
 ver.Font = Enum.Font.Gotham; ver.TextSize = 9
 ver.TextXAlignment = Enum.TextXAlignment.Left; ver.ZIndex = 56; ver.Parent = header
 
@@ -900,7 +887,6 @@ minBtn.Font = Enum.Font.GothamBold; minBtn.TextSize = 14
 minBtn.BorderSizePixel = 0; minBtn.ZIndex = 56; minBtn.Active = true; minBtn.AutoButtonColor = true
 minBtn.Parent = header
 local mnbc = Instance.new("UICorner"); mnbc.CornerRadius = UDim.new(0, 6); mnbc.Parent = minBtn
-minBtn.Activated:Connect(function() panel.Visible = false end)
 minBtn.MouseButton1Click:Connect(function() panel.Visible = false end)
 
 local closeBtn = Instance.new("TextButton")
@@ -910,7 +896,6 @@ closeBtn.Font = Enum.Font.GothamBold; closeBtn.TextSize = 11
 closeBtn.BorderSizePixel = 0; closeBtn.ZIndex = 56; closeBtn.Active = true; closeBtn.AutoButtonColor = true
 closeBtn.Parent = header
 local cbc = Instance.new("UICorner"); cbc.CornerRadius = UDim.new(0, 6); cbc.Parent = closeBtn
-closeBtn.Activated:Connect(function() panel.Visible = false end)
 closeBtn.MouseButton1Click:Connect(function() panel.Visible = false end)
 
 local resizeHandle = Instance.new("Frame")
@@ -971,7 +956,6 @@ for i, cat in ipairs(categories) do
     b.BorderSizePixel = 0; b.ZIndex = 57; b.Active = true; b.AutoButtonColor = true
     b.Parent = catScroll
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 8); c.Parent = b
-    b.Activated:Connect(function() selectCategory(cat.id) end)
     b.MouseButton1Click:Connect(function() selectCategory(cat.id) end)
     catButtons[cat.id] = b
 end
@@ -1013,13 +997,12 @@ local function makeModule(parent, titleText, desc, yPos, xPos, callback, toggleS
         knob.Position = on and UDim2.new(1, -14, 0.5, -6) or UDim2.new(0, 2, 0.5, -6)
         if callback then callback(on) end
     end
-    sw.Activated:Connect(toggle)
     sw.MouseButton1Click:Connect(toggle)
-    card.Activated:Connect(toggle)
     card.MouseButton1Click:Connect(toggle)
     return card
 end
 
+-- QUICK
 local pQuick = pages.quick
 local quickScroll = Instance.new("ScrollingFrame")
 quickScroll.Size = UDim2.new(1, 0, 1, 0); quickScroll.BackgroundTransparency = 1
@@ -1035,6 +1018,7 @@ makeModule(quickScroll, "Auto CP", "Jalan ke CP sesuai urutan", 128, 200, functi
 makeModule(quickScroll, "Anti-AFK", "Cegah kick idle", 190, 0, function(v) state.antiAfk = v end, true)
 makeModule(quickScroll, "Long Jump", "Lompat lebih tinggi", 190, 200, function(v) state.longjumpEnabled = v; applyLongJump() end, false)
 
+-- TELEPORT
 local pTP = pages.teleport
 local tpScroll = Instance.new("ScrollingFrame")
 tpScroll.Size = UDim2.new(1, 0, 1, 0); tpScroll.BackgroundTransparency = 1
@@ -1054,13 +1038,11 @@ tpBtn.Font = Enum.Font.GothamBold; tpBtn.TextSize = 10
 tpBtn.BorderSizePixel = 0; tpBtn.ZIndex = 59; tpBtn.Active = true; tpBtn.AutoButtonColor = true
 tpBtn.Parent = tpScroll
 local tbc = Instance.new("UICorner"); tbc.CornerRadius = UDim.new(0, 8); tbc.Parent = tpBtn
-local function doTP()
+tpBtn.MouseButton1Click:Connect(function()
     if tpInput.Text ~= "" then
         if teleportToPlayer(tpInput.Text) then notify("TP ke " .. tpInput.Text) else notify("TP gagal") end
     end
-end
-tpBtn.Activated:Connect(doTP)
-tpBtn.MouseButton1Click:Connect(doTP)
+end)
 
 local pListFrame = Instance.new("Frame")
 pListFrame.Size = UDim2.new(1, -8, 0, 140); pListFrame.Position = UDim2.new(0, 0, 0, 44)
@@ -1093,16 +1075,16 @@ function refreshPlayerList()
             tpB.Font = Enum.Font.GothamBold; tpB.TextSize = 8
             tpB.BorderSizePixel = 0; tpB.ZIndex = 61; tpB.Active = true; tpB.Parent = row
             local tpb = Instance.new("UICorner"); tpb.CornerRadius = UDim.new(0, 4); tpb.Parent = tpB
-            local function tpP() if teleportToPlayer(p.Name) then notify("TP ke " .. p.Name) end end
-            tpB.Activated:Connect(tpP); tpB.MouseButton1Click:Connect(tpP)
+            tpB.MouseButton1Click:Connect(function()
+                if teleportToPlayer(p.Name) then notify("TP ke " .. p.Name) end
+            end)
             local flwB = Instance.new("TextButton")
             flwB.Size = UDim2.new(0, 38, 0, 18); flwB.Position = UDim2.new(1, -42, 0.5, -9)
             flwB.BackgroundColor3 = GREEN; flwB.TextColor3 = WHITE; flwB.Text = "FLW"
             flwB.Font = Enum.Font.GothamBold; flwB.TextSize = 8
             flwB.BorderSizePixel = 0; flwB.ZIndex = 61; flwB.Active = true; flwB.Parent = row
             local flb = Instance.new("UICorner"); flb.CornerRadius = UDim.new(0, 4); flb.Parent = flwB
-            local function flwP() startFollow(p.Name) end
-            flwB.Activated:Connect(flwP); flwB.MouseButton1Click:Connect(flwP)
+            flwB.MouseButton1Click:Connect(function() startFollow(p.Name) end)
             y = y + 30
         end
     end
@@ -1112,6 +1094,7 @@ Players.PlayerAdded:Connect(function() task.wait(0.5); refreshPlayerList() end)
 Players.PlayerRemoving:Connect(function() task.wait(0.2); refreshPlayerList() end)
 task.spawn(function() task.wait(1); refreshPlayerList() end)
 
+-- VISUAL
 local pVis = pages.visual
 local visScroll = Instance.new("ScrollingFrame")
 visScroll.Size = UDim2.new(1, 0, 1, 0); visScroll.BackgroundTransparency = 1
@@ -1123,6 +1106,7 @@ for i, th in ipairs(themes) do
     makeModule(visScroll, "Tema " .. th, "Grafik " .. th, ((i-1) % 2) * 62, math.floor((i-1)/2) * 200, function(v) if v then applyTheme(th) end end, false)
 end
 
+-- KILLER
 local pKiller = pages.killer
 local kilScroll = Instance.new("ScrollingFrame")
 kilScroll.Size = UDim2.new(1, 0, 1, 0); kilScroll.BackgroundTransparency = 1
@@ -1133,6 +1117,7 @@ makeModule(kilScroll, "Kill Aura", "Damage + knockback jauh", 4, 0, function(v) 
 makeModule(kilScroll, "Auto Claim", "Ambil semua ClickDetector + Prompt", 4, 200, function(v) if v then autoClaim() end end, false)
 makeModule(kilScroll, "Unlock Items", "Unlock semua objek unlockable", 66, 0, function(v) if v then unlockItems() end end, false)
 
+-- SURVIVAL
 local pSurv = pages.survival
 local survScroll = Instance.new("ScrollingFrame")
 survScroll.Size = UDim2.new(1, 0, 1, 0); survScroll.BackgroundTransparency = 1
@@ -1143,6 +1128,7 @@ makeModule(survScroll, "Auto Respawn", "Respawn ke CP tertinggi", 4, 0, function
 makeModule(survScroll, "Respawn Highest CP", "Selalu ke CP tertinggi", 4, 200, function(v) state.respawnToHighestCP = v end, true)
 makeModule(survScroll, "Auto CP", "Jalan ke CP berikutnya", 66, 0, function(v) if v then startAutoCP() else stopAutoCP() end end, false)
 
+-- AIM
 local pAim = pages.aim
 local aimScroll = Instance.new("ScrollingFrame")
 aimScroll.Size = UDim2.new(1, 0, 1, 0); aimScroll.BackgroundTransparency = 1
@@ -1152,6 +1138,7 @@ aimScroll.ZIndex = 58; aimScroll.Parent = pAim
 makeModule(aimScroll, "Kill Aura", "Damage terdekat", 4, 0, function(v) if v then startKillAura() else stopKillAura() end end, false)
 makeModule(aimScroll, "ESP", "Highlight player", 4, 200, function(v) state.espOn = v; refreshESP() end, false)
 
+-- UNIVERSAL
 local pUni = pages.universal
 local uniScroll = Instance.new("ScrollingFrame")
 uniScroll.Size = UDim2.new(1, 0, 1, 0); uniScroll.BackgroundTransparency = 1
@@ -1164,6 +1151,7 @@ makeModule(uniScroll, "Free Fly", "Terbang", 66, 0, function(v) if v then startF
 makeModule(uniScroll, "Backup GitHub", "Ambil backup dari GitHub", 66, 200, function(v) if v then fetchBackupFromGithub(false) end end, false)
 makeModule(uniScroll, "Pulihkan Clipboard", "Ambil dari clipboard", 128, 0, function(v) if v then restoreData() end end, false)
 
+-- SPEED SLIDER
 local speedPanel = Instance.new("Frame")
 speedPanel.Size = UDim2.new(0, 200, 0, 70); speedPanel.Position = UDim2.new(0, 140, 1, -80)
 speedPanel.BackgroundColor3 = DARK2; speedPanel.BackgroundTransparency = 0.1
@@ -1213,6 +1201,7 @@ UserInputService.InputEnded:Connect(function(inp)
     if spDrag and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then spDrag = false end
 end)
 
+-- LONGJUMP SLIDER
 local ljPanel = Instance.new("Frame")
 ljPanel.Size = UDim2.new(0, 200, 0, 70); ljPanel.Position = UDim2.new(0, 350, 1, -80)
 ljPanel.BackgroundColor3 = DARK2; ljPanel.BackgroundTransparency = 0.1
@@ -1299,7 +1288,6 @@ dynClose.Font = Enum.Font.GothamBold; dynClose.TextSize = 10
 dynClose.BorderSizePixel = 0; dynClose.ZIndex = 304; dynClose.Active = true; dynClose.AutoButtonColor = true
 dynClose.Parent = dynBar
 local dcc = Instance.new("UICorner"); dcc.CornerRadius = UDim.new(1, 0); dcc.Parent = dynClose
-dynClose.Activated:Connect(function() stopMusic(); dynBar.Visible = false end)
 dynClose.MouseButton1Click:Connect(function() stopMusic(); dynBar.Visible = false end)
 
 function updateDynamicBar(title, thumb)
@@ -1326,11 +1314,11 @@ task.spawn(function()
     end
 end)
 
--- INIT (paling akhir, aman)
+-- INIT
 selectCategory("quick")
 refreshESP()
 refreshPlayerList()
-notify("Cench Tools v12 loaded")
+notify("Cench Tools v13 loaded")
 
 -- drag panel
 local draggingPanel = false
@@ -1370,11 +1358,7 @@ UserInputService.InputEnded:Connect(function(inp)
     if resizing and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then resizing = false end
 end)
 
--- toggle menu (dual trigger)
-vBtn.Activated:Connect(function()
-    state.menuOpen = not state.menuOpen
-    panel.Visible = state.menuOpen
-end)
+-- toggle menu
 vBtn.MouseButton1Click:Connect(function()
     state.menuOpen = not state.menuOpen
     panel.Visible = state.menuOpen
