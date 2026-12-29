@@ -255,17 +255,18 @@ end
 -- ============================================================
 -- GUI PALING ATAS
 -- ============================================================
-local YEL = Color3.fromRGB(124, 98, 240)
-local PINK = Color3.fromRGB(98, 80, 196)
-local CYAN = Color3.fromRGB(44, 44, 60)
-local RED = Color3.fromRGB(200, 62, 80)
-local BLACK = Color3.fromRGB(46, 46, 62)
-local WHITE = Color3.fromRGB(23, 23, 31)
-local CREAM = Color3.fromRGB(14, 14, 19)
-local ORANGE = Color3.fromRGB(58, 48, 104)
-local GREEN = Color3.fromRGB(52, 150, 105)
-local TEXT = Color3.fromRGB(236, 236, 244)
-local SUB = Color3.fromRGB(145, 145, 166)
+-- Warna sengaja tanpa "local" supaya tidak memakan register level atas
+YEL = Color3.fromRGB(124, 98, 240)
+PINK = Color3.fromRGB(98, 80, 196)
+CYAN = Color3.fromRGB(44, 44, 60)
+RED = Color3.fromRGB(200, 62, 80)
+BLACK = Color3.fromRGB(46, 46, 62)
+WHITE = Color3.fromRGB(23, 23, 31)
+CREAM = Color3.fromRGB(14, 14, 19)
+ORANGE = Color3.fromRGB(58, 48, 104)
+GREEN = Color3.fromRGB(52, 150, 105)
+TEXT = Color3.fromRGB(236, 236, 244)
+SUB = Color3.fromRGB(145, 145, 166)
 
 local dirty = false
 local function markDirty() dirty = true end
@@ -2199,4 +2200,6 @@ connect(player.CharacterAdded, function(char)
     task.wait(0.5)
     if rp and state.autoRespawn and getHighestCP() > 0 then
         local cf = getRespawnTarget()
-        if cf then move
+        if cf then moveRoot(rp, cf + Vector3.new(0, 4, 0)) end
+    end
+end)
