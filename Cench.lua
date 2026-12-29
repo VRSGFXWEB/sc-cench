@@ -1,4 +1,4 @@
--- CenchTools v13.0 -- MERAH HITAM | 404hub UI | ALL FIX
+-- CenchTools v14.0 -- MERAH HITAM | DUAL ENTRY | ALL FIX
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
@@ -60,7 +60,6 @@ local state = {
     stats = { startTime = os.clock(), totalRecorded = 0, totalAutoWalk = 0, totalCP = 0, totalMusicPlayed = 0, totalKills = 0 },
 }
 
--- WARNA MERAH HITAM
 local RED    = Color3.fromRGB(220, 30, 40)
 local RED2   = Color3.fromRGB(140, 15, 22)
 local DARK   = Color3.fromRGB(12, 12, 16)
@@ -82,7 +81,9 @@ local function notify(text)
         if not sg then
             sg = Instance.new("ScreenGui")
             sg.Name = "CenchNotify"; sg.ResetOnSpawn = false
+            sg.IgnoreGuiInset = true
             sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+            sg.DisplayOrder = 1000
             sg.Parent = player:WaitForChild("PlayerGui")
         end
         local old = sg:FindFirstChild("Toast"); if old then old:Destroy() end
@@ -225,7 +226,6 @@ local function applyLongJump()
     else hum.JumpPower = 50 end
 end
 
--- KILL AURA (FIX: no `continue`)
 local function startKillAura()
     if state.killAuraThread then task.cancel(state.killAuraThread); state.killAuraThread = nil end
     state.killAuraEnabled = true
@@ -289,7 +289,6 @@ local function stopFollow()
     notify("Follow OFF")
 end
 
--- AUTO GENDONG DETECTOR
 local function checkCarry()
     local c, rp, hum = getChar(); if not c or not rp then return end
     local carriedBy = nil
@@ -342,7 +341,6 @@ local function checkCarry()
 end
 task.spawn(function() while true do task.wait(0.3); pcall(checkCarry) end end)
 
--- AUTOWALK
 local function hideAutoWalkStopBtn()
     if state.autoWalkStopBtn then pcall(function() state.autoWalkStopBtn:Destroy() end); state.autoWalkStopBtn = nil end
 end
@@ -448,7 +446,6 @@ local function stopAutoWalkRecord()
     else notify("AutoWalk record terlalu pendek") end
 end
 
--- AUTO RESPAWN + CP
 local function saveSafePos()
     local _, rp = getChar()
     if rp then
@@ -494,7 +491,6 @@ task.spawn(function()
     end
 end)
 
--- AUTO CP
 local function showAutoCPBar()
     if state.autoCPBar then state.autoCPBar:Destroy() end
     local bar = Instance.new("Frame")
@@ -814,27 +810,41 @@ end
 -- ================== GUI ==================
 local gui = Instance.new("ScreenGui")
 gui.Name = "CenchTools"; gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 999
 gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 gui.Parent = player:WaitForChild("PlayerGui")
 
+-- Tombol bulat C (kiri atas)
 local vBtn = Instance.new("TextButton")
-vBtn.Size = UDim2.new(0, 50, 0, 50); vBtn.Position = UDim2.new(0, 16, 0, 16)
-vBtn.BackgroundColor3 = RED; vBtn.BackgroundTransparency = 0.1
+vBtn.Size = UDim2.new(0, 58, 0, 58); vBtn.Position = UDim2.new(0, 16, 0, 50)
+vBtn.BackgroundColor3 = RED; vBtn.BackgroundTransparency = 0.05
 vBtn.TextColor3 = WHITE; vBtn.Text = "C"
-vBtn.Font = Enum.Font.GothamBlack; vBtn.TextSize = 22
-vBtn.BorderSizePixel = 0; vBtn.ZIndex = 600; vBtn.Active = true; vBtn.AutoButtonColor = true
+vBtn.Font = Enum.Font.GothamBlack; vBtn.TextSize = 24
+vBtn.BorderSizePixel = 0; vBtn.ZIndex = 5000; vBtn.Active = true; vBtn.AutoButtonColor = true
 vBtn.Parent = gui
 local vc = Instance.new("UICorner"); vc.CornerRadius = UDim.new(1, 0); vc.Parent = vBtn
-local vstroke = Instance.new("UIStroke"); vstroke.Color = WHITE; vstroke.Thickness = 1.5; vstroke.Transparency = 0.3; vstroke.Parent = vBtn
+local vstroke = Instance.new("UIStroke"); vstroke.Color = WHITE; vstroke.Thickness = 2; vstroke.Transparency = 0.2; vstroke.Parent = vBtn
+
+-- Tombol kotak CENCH (kanan atas) sebagai cadangan
+local altBtn = Instance.new("TextButton")
+altBtn.Size = UDim2.new(0, 80, 0, 40); altBtn.Position = UDim2.new(1, -96, 0, 50)
+altBtn.BackgroundColor3 = RED2; altBtn.BackgroundTransparency = 0.05
+altBtn.TextColor3 = WHITE; altBtn.Text = "CENCH"
+altBtn.Font = Enum.Font.GothamBlack; altBtn.TextSize = 11
+altBtn.BorderSizePixel = 0; altBtn.ZIndex = 5000; altBtn.Active = true; altBtn.AutoButtonColor = true
+altBtn.Parent = gui
+local abc = Instance.new("UICorner"); abc.CornerRadius = UDim.new(0, 8); abc.Parent = altBtn
+local astroke = Instance.new("UIStroke"); astroke.Color = WHITE; astroke.Thickness = 1.5; astroke.Transparency = 0.2; astroke.Parent = altBtn
 
 local panel = Instance.new("Frame")
 panel.Name = "MainPanel"; panel.Size = UDim2.new(0, CFG.PANEL_W, 0, CFG.PANEL_H)
-panel.Position = UDim2.new(0, 76, 0, 16)
-panel.BackgroundColor3 = DARK; panel.BackgroundTransparency = 0.06
+panel.Position = UDim2.new(0, 80, 0, 50)
+panel.BackgroundColor3 = DARK; panel.BackgroundTransparency = 0.04
 panel.BorderSizePixel = 0; panel.Visible = false; panel.ZIndex = 50; panel.Active = true
 panel.Parent = gui
 local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(0, 14); pc.Parent = panel
-local pstroke = Instance.new("UIStroke"); pstroke.Color = RED; pstroke.Thickness = 1.5; pstroke.Transparency = 0.3; pstroke.Parent = panel
+local pstroke = Instance.new("UIStroke"); pstroke.Color = RED; pstroke.Thickness = 2; pstroke.Transparency = 0.2; pstroke.Parent = panel
 
 local bgFallback = Instance.new("Frame")
 bgFallback.Size = UDim2.new(1, 0, 1, 0); bgFallback.BackgroundColor3 = Color3.fromRGB(28, 10, 12)
@@ -868,7 +878,7 @@ title.TextXAlignment = Enum.TextXAlignment.Left; title.ZIndex = 56; title.Parent
 
 local ver = Instance.new("TextLabel")
 ver.Size = UDim2.new(0, 100, 0, 12); ver.Position = UDim2.new(0, 44, 0, 24)
-ver.BackgroundTransparency = 1; ver.Text = "v13.0 | Merah Hitam"; ver.TextColor3 = GRAY
+ver.BackgroundTransparency = 1; ver.Text = "v14.0 | Merah Hitam"; ver.TextColor3 = GRAY
 ver.Font = Enum.Font.Gotham; ver.TextSize = 9
 ver.TextXAlignment = Enum.TextXAlignment.Left; ver.ZIndex = 56; ver.Parent = header
 
@@ -1318,7 +1328,7 @@ end)
 selectCategory("quick")
 refreshESP()
 refreshPlayerList()
-notify("Cench Tools v13 loaded")
+notify("Cench Tools v14 loaded")
 
 -- drag panel
 local draggingPanel = false
@@ -1358,8 +1368,35 @@ UserInputService.InputEnded:Connect(function(inp)
     if resizing and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then resizing = false end
 end)
 
--- toggle menu
-vBtn.MouseButton1Click:Connect(function()
-    state.menuOpen = not state.menuOpen
-    panel.Visible = state.menuOpen
+-- toggle menu (DUAL ENTRY + DOUBLE TRIGGER)
+local function openMenu()
+    state.menuOpen = true
+    panel.Visible = true
+    panel.ZIndex = 500
+end
+local function closeMenu()
+    state.menuOpen = false
+    panel.Visible = false
+end
+local function toggleMenu()
+    if panel.Visible then
+        closeMenu()
+    else
+        openMenu()
+    end
+end
+
+vBtn.MouseButton1Click:Connect(toggleMenu)
+altBtn.MouseButton1Click:Connect(toggleMenu)
+
+-- InputBegan fallback buat HP
+vBtn.InputBegan:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+        toggleMenu()
+    end
+end)
+altBtn.InputBegan:Connect(function(inp)
+    if inp.UserInputType == Enum.UserInputType.Touch or inp.UserInputType == Enum.UserInputType.MouseButton1 then
+        toggleMenu()
+    end
 end)
