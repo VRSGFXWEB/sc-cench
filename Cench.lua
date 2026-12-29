@@ -268,6 +268,14 @@ GREEN = Color3.fromRGB(52, 150, 105)
 TEXT = Color3.fromRGB(236, 236, 244)
 SUB = Color3.fromRGB(145, 145, 166)
 
+-- Global (tanpa local) supaya hemat register
+function cenchTween(obj, time, props, style)
+    local t = game:GetService("TweenService"):Create(obj,
+        TweenInfo.new(time, style or Enum.EasingStyle.Quint, Enum.EasingDirection.Out), props)
+    t:Play()
+    return t
+end
+
 local dirty = false
 local function markDirty() dirty = true end
 
@@ -310,8 +318,17 @@ local function button(parent, text, color, cb, props)
     local base = { BackgroundColor3 = color, Text = text, TextColor3 = TEXT,
         Font = Enum.Font.GothamBlack, TextSize = 11, Active = true, AutoButtonColor = true }
     for k, v in pairs(props or {}) do base[k] = v end
+    if color == RED then base.BackgroundColor3 = Color3.fromRGB(10, 10, 12) end
     local b = make("TextButton", base, parent)
     border(b, 2)
+    local press = make("UIScale", { Scale = 1 }, b)
+    b.InputBegan:Connect(function(input)
+        local t = input.UserInputType
+        if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
+            cenchTween(press, 0.1, { Scale = 0.92 })
+        end
+    end)
+    b.InputEnded:Connect(function() cenchTween(press, 0.25, { Scale = 1 }, Enum.EasingStyle.Back) end)
     if cb then b.MouseButton1Click:Connect(cb) end
     return b
 end
@@ -321,8 +338,9 @@ local function notify(text)
         local old = notifyGui:FindFirstChild("Toast")
         if old then old:Destroy() end
         local f = make("Frame", { Name = "Toast", Size = UDim2.new(0, 320, 0, 44),
-            Position = UDim2.new(0.5, -160, 0, 52), BackgroundColor3 = WHITE, Active = false }, notifyGui)
+            Position = UDim2.new(0.5, -160, 0, -50), BackgroundColor3 = WHITE, Active = false }, notifyGui)
         border(f, 4)
+        cenchTween(f, 0.35, { Position = UDim2.new(0.5, -160, 0, 52) }, Enum.EasingStyle.Back)
         label(f, { Size = UDim2.new(1, -20, 1, 0), Position = UDim2.new(0, 10, 0, 0),
             Text = "◆ " .. text, Font = Enum.Font.GothamBlack, TextSize = 12 })
         task.delay(3, function() if f.Parent then f:Destroy() end end)
@@ -332,6 +350,8 @@ end
 local dragBtn = button(gui, "C", RED, nil, { Name = "CenchDragBtn", Size = UDim2.new(0, 64, 0, 64),
     Position = UDim2.new(0, 18, 0, 110), TextSize = 24, ZIndex = 99999 })
 dragBtn:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
+dragBtn:FindFirstChildOfClass("UIStroke").Color = YEL
+dragBtn:FindFirstChildOfClass("UIStroke").Thickness = 2
 local function applyMenuButton()
     dragBtn.Size = UDim2.new(0, state.btnSize, 0, state.btnSize)
     dragBtn.TextSize = math.floor(state.btnSize * 0.4)
@@ -345,6 +365,7 @@ local panel = make("Frame", { Name = "MainPanel", Size = UDim2.new(0, CFG.PANEL_
     BackgroundColor3 = CREAM, Visible = false, Active = true, ZIndex = 90000 }, gui)
 border(panel, 4)
 round(panel, 14)
+panel:FindFirstChildOfClass("UIStroke").Color = YEL
 local panelScale = make("UIScale", { Scale = 1 }, panel)
 
 local bgFallback = make("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = CREAM,
@@ -388,6 +409,10 @@ local pages, tabButtons = {}, {}
 local function selectTab(id)
     state.tab = id
     for k, p in pairs(pages) do p.Visible = (k == id) end
+    if pages[id] then
+        pages[id].Position = UDim2.new(0, 28, 0, 0)
+        cenchTween(pages[id], 0.3, { Position = UDim2.new(0, 0, 0, 0) })
+    end
     for k, b in pairs(tabButtons) do
         b.BackgroundColor3 = (k == id) and ORANGE or WHITE
         b.TextColor3 = (k == id) and TEXT or SUB
@@ -469,8 +494,8 @@ local function toggle(page, title, desc, initial, cb)
     local knob = make("Frame", { Size = UDim2.new(0, 14, 0, 14), BackgroundColor3 = TEXT }, sw)
     round(knob, 7)
     local function paint()
-        sw.BackgroundColor3 = on and YEL or CYAN
-        knob.Position = UDim2.new(0, on and 21 or 3, 0, 3)
+        cenchTween(sw, 0.2, { BackgroundColor3 = on and YEL or CYAN })
+        cenchTween(knob, 0.25, { Position = UDim2.new(0, on and 21 or 3, 0, 3) }, Enum.EasingStyle.Back)
     end
     paint()
     local function set(v, silent)
@@ -808,7 +833,7 @@ local cpButtons = {}
 local function refreshCPButtons()
     for i, b in ipairs(cpButtons) do
         if state.cpPositions[i] then
-            b.BackgroundColor3 = state.cpRequireJump[i] and PINK or RED
+            b.BackgroundColor3 = state.cpRequireJump[i] and PINK or GREEN
             b.TextColor3 = state.cpRequireJump[i] and BLACK or WHITE
         else b.BackgroundColor3 = CYAN; b.TextColor3 = BLACK end
     end
@@ -1354,7 +1379,7 @@ local islandTime = label(extra, { Size = UDim2.new(1, -24, 0, 14), Position = UD
     TextSize = 9, TextColor3 = SUB, TextXAlignment = Enum.TextXAlignment.Center })
 local expanded = false
 local function layoutIsland()
-    island.Size = expanded and UDim2.new(0, 290, 0, 128) or UDim2.new(0, 190, 0, 36)
+    cenchTween(island, 0.3, { Size = expanded and UDim2.new(0, 290, 0, 128) or UDim2.new(0, 190, 0, 36) })
     round(island, expanded and 24 or 18)
     disc.Size = expanded and UDim2.new(0, 48, 0, 48) or UDim2.new(0, 28, 0, 28)
     disc.Position = expanded and UDim2.new(0, 12, 0, 10) or UDim2.new(0, 4, 0, 4)
@@ -1365,7 +1390,25 @@ local function layoutIsland()
     extra.Visible = expanded
 end
 layoutIsland()
-island.MouseButton1Click:Connect(function() expanded = not expanded; layoutIsland() end)
+island.ClipsDescendants = true
+do
+    local from, moved = nil, false
+    draggable(island, function() from = island.Position; moved = false end, function(d)
+        if d.Magnitude > 8 then moved = true end
+        if moved then
+            island.Position = UDim2.new(from.X.Scale, from.X.Offset + d.X, from.Y.Scale, from.Y.Offset + d.Y)
+        end
+    end)
+    island.MouseButton1Click:Connect(function()
+        if moved then moved = false; return end
+        expanded = not expanded; layoutIsland()
+    end)
+end
+local barHidden = false
+musicUI.setBar = function(show)
+    barHidden = not show
+    island.Visible = show and state.musicSound ~= nil
+end
 
 local function isSaved(track)
     for _, t in ipairs(state.playlist) do
@@ -1397,7 +1440,11 @@ end
 islandButton("PREV", 12, CYAN, function() step(-1) end)
 islandButton("PAUSE", 80, CYAN, togglePause)
 islandButton("NEXT", 148, CYAN, function() step(1) end)
-islandButton("X", 218, RED, stopMusic)
+islandButton("X", 218, RED, function()
+    musicUI.setBar(false)
+    if musicUI.syncBar then musicUI.syncBar(false) end
+    notify("Bar hidden, music keeps playing")
+end)
 
 connect(RunService.RenderStepped, function(dt)
     if not island.Visible then return end
@@ -1439,7 +1486,7 @@ local function startSound(soundId, track, myRequest)
     end)
     snd:Play()
     state.stats.totalMusicPlayed = state.stats.totalMusicPlayed + 1
-    islandTitle.Text = track.title; island.Visible = true
+    islandTitle.Text = track.title; island.Visible = not barHidden
     loadPoster(track, myRequest)
     musicUI.status("Playing: " .. track.title)
     return true
@@ -1762,7 +1809,7 @@ do -- SURVIVAL
         function(v) state.kickImmuneEnabled = v end)
 
     section(page, "CHECKPOINT", PINK)
-    infoCard(page, "Tap an empty CP to save it, tap a saved CP to teleport. Red = saved, pink = jump.", 34, WHITE)
+    infoCard(page, "Tap an empty CP to save it, tap a saved CP to teleport. Green = saved, purple = jump.", 34, WHITE)
     local c = card(page, 52, WHITE)
     local scroll = make("ScrollingFrame", { Size = UDim2.new(1, -8, 1, -4), Position = UDim2.new(0, 4, 0, 2),
         BackgroundTransparency = 1, ScrollBarThickness = 5, ScrollBarImageColor3 = BLACK,
@@ -1904,6 +1951,60 @@ do -- VISUAL
         state.espOn = v
         if not v then clearESP() end
     end)
+    section(page, "AIMLOCK", PINK)
+    local aim = { on = false, fov = 150, speed = 12, teamCheck = true, wallCheck = true }
+    local aimGui = screenGui("CenchAim", 2147483000)
+    aimGui.IgnoreGuiInset = true
+    local ring = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 0),
+        BackgroundTransparency = 1, Active = false, Visible = false }, aimGui)
+    round(ring, 1000)
+    make("UIStroke", { Color = YEL, Thickness = 1.5 }, ring)
+    local function visible(cam, char, head)
+        if not aim.wallCheck then return true end
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { player.Character, worldFolder }
+        local hit = workspace:Raycast(cam.CFrame.Position, head.Position - cam.CFrame.Position, params)
+        return not hit or hit.Instance:IsDescendantOf(char)
+    end
+    local function findHead(cam)
+        local center = cam.ViewportSize / 2
+        local best, bestDist = nil, aim.fov
+        for _, p in ipairs(Players:GetPlayers()) do
+            local char = p ~= player and p.Character
+            local head = char and char:FindFirstChild("Head")
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            local sameTeam = aim.teamCheck and p.Team ~= nil and p.Team == player.Team
+            if head and hum and hum.Health > 0 and not sameTeam then
+                local point, onScreen = cam:WorldToViewportPoint(head.Position)
+                local dist = (Vector2.new(point.X, point.Y) - center).Magnitude
+                if onScreen and dist < bestDist and visible(cam, char, head) then best, bestDist = head, dist end
+            end
+        end
+        return best
+    end
+    RunService:BindToRenderStep("CenchAim", Enum.RenderPriority.Camera.Value + 1, function(dt)
+        ring.Visible = aim.on
+        if not aim.on then return end
+        ring.Size = UDim2.new(0, aim.fov * 2, 0, aim.fov * 2)
+        local cam = workspace.CurrentCamera
+        local head = findHead(cam)
+        if head then
+            local goal = CFrame.lookAt(cam.CFrame.Position, head.Position)
+            cam.CFrame = cam.CFrame:Lerp(goal, 1 - math.exp(-aim.speed * dt))
+        end
+    end)
+    table.insert(cleanups, function()
+        RunService:UnbindFromRenderStep("CenchAim")
+        aimGui:Destroy()
+    end)
+    toggle(page, "Aimlock Head", "Locks the camera on the nearest head inside the circle.", false,
+        function(v) aim.on = v end)
+    toggle(page, "Team Check", "Skips players on your team.", true, function(v) aim.teamCheck = v end)
+    toggle(page, "Wall Check", "Skips heads behind walls.", true, function(v) aim.wallCheck = v end)
+    slider(page, "Aim FOV (px)", 40, 500, aim.fov, function(v) aim.fov = v end)
+    slider(page, "Aim speed", 2, 40, aim.speed, function(v) aim.speed = v end)
+
     section(page, "THEMES", YEL)
     for i, p in ipairs(PRESETS) do
         local c = card(page, 46, WHITE)
@@ -2029,6 +2130,8 @@ do -- EXTRA
     end
 
     section(page, "MISC", YEL)
+    musicUI.syncBar = toggle(page, "Dynamic Bar", "Show the music bar on screen.", true,
+        function(v) musicUI.setBar(v) end)
     toggle(page, "Anti-AFK", "Prevents the idle kick.", true, function(v) state.antiAfk = v end)
     toggle(page, "Anti-Ragdoll", "Gets you up when ragdolled.", false, function(v) state.antiRagdoll = v end)
 end
@@ -2077,6 +2180,7 @@ end)
 -- ============================================================
 local function setScale(v)
     v = math.clamp(v, 0.5, 1.2)
+    state.uiScale = v
     panelScale.Scale = v
     scaleFill.Size = UDim2.new((v - 0.5) / 0.7, 0, 1, 0)
     scaleLbl.Text = string.format("Scale: %d%%", math.floor(v * 100 + 0.5))
@@ -2098,7 +2202,11 @@ do
         if moved then moved = false; return end
         panel.Visible = not panel.Visible
         state.menuOpen = panel.Visible
-        if panel.Visible then pcall(refreshTopAntiJatuh) end
+        if panel.Visible then
+            panelScale.Scale = state.uiScale * 0.85
+            cenchTween(panelScale, 0.3, { Scale = state.uiScale }, Enum.EasingStyle.Back)
+            pcall(refreshTopAntiJatuh)
+        end
     end)
 
     local panelStart
