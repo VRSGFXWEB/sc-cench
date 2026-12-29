@@ -1871,7 +1871,7 @@ do -- GAYA: dropkick dan tonjok, hanya pose karakter sendiri
     local function play(kind)
         local _, rp, hum = getChar()
         if not (rp and hum) or hum.Health <= 0 or os.clock() < untilTime then return end
-        move, untilTime = kind, os.clock() + 0.45
+        move, untilTime = kind, os.clock() + 0.8
         if kind == "kick" then
             state.stats.totalDropkicks = state.stats.totalDropkicks + 1
             rp.AssemblyLinearVelocity = rp.CFrame.LookVector * 20 + Vector3.new(0, 32, 0)
@@ -1886,7 +1886,7 @@ do -- GAYA: dropkick dan tonjok, hanya pose karakter sendiri
         local char = player.Character
         if not char then return end
         for _, j in ipairs(char:GetDescendants()) do
-            if j:IsA("Motor6D") then
+            if j:IsA("Motor6D") or j.ClassName == "AnimationConstraint" then
                 local n = j.Name
                 if move == "punch" then
                     if n == "RightShoulder" then j.Transform = CFrame.Angles(math.rad(95), 0, 0)
