@@ -1,6 +1,4 @@
--- Cench Tools v28 | Dark Card UI + HOROR | satu file, client-side (Delta / Codex)
--- v28: tambah tab HOROR (ESP ungu killer, Killer Mode auto-kill pisau,
---      Grafik Horor, Refleksi Glass) + tombol FLING brutal + preset Horor.
+-- Cench Tools v28 | Dark Card UI + HOROR + FLING | satu file, client-side (Delta / Codex)
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -27,7 +25,6 @@ local CFG = {
     SPAMJUMP_BONUS = 15, SPAMJUMP_MAX = 350,
     CP_RADIUS = 8, DROP_FALL = 60,
     FLY_SPEED = 60, FALL_Y = -50,
-    -- HOROR
     KNIFE_KEYWORDS = { "knife", "pisau", "stab", "blade", "dagger", "tusuk" },
     KILL_RANGE = 6, APPROACH_SPEED = 120, APPROACH_TIMEOUT = 8,
     FLING_VELOCITY = 1200, FLING_SPIN = 200, FLING_DURATION = 2.5,
@@ -64,7 +61,6 @@ local state = {
     musicVolume = 4, musicLoop = false,
     visited = {}, btnSize = 56, btnHidden = false,
     playerFalls = {},
-    -- HOROR
     hororEspOn = false, killerMode = false, killerThread = nil,
     flingActive = false, flingThread = nil,
     hororGfxOn = false, refleksiOn = false, refleksiSaved = {},
@@ -72,7 +68,6 @@ local state = {
         totalMusicPlayed = 0, totalKills = 0, totalFish = 0, totalSold = 0, totalDropkicks = 0 },
 }
 
--- Bersihkan instance lama kalau script dieksekusi ulang
 local env = (getgenv and getgenv()) or _G
 if env.CenchUnload then pcall(env.CenchUnload) end
 local alive = true
@@ -83,7 +78,7 @@ local function connect(signal, fn)
     return c
 end
 
--- PURE BEGIN (fungsi murni, bisa dites tanpa game)
+-- PURE BEGIN
 local function flyAxes(mx, mz, lx, lz, rx, rz)
     local ll = math.sqrt(lx * lx + lz * lz)
     local rl = math.sqrt(rx * rx + rz * rz)
@@ -94,7 +89,6 @@ local function flyAxes(mx, mz, lx, lz, rx, rz)
     else fwd = (mx * rz - mz * rx) / rl end
     return fwd, side
 end
-
 local function isMediaUrl(s)
     if type(s) ~= "string" or not s:match("^%s*https?://") then return false end
     local l = s:lower()
@@ -102,7 +96,6 @@ local function isMediaUrl(s)
     if l:find("%.jpg") or l:find("%.jpeg") or l:find("%.png") or l:find("%.webp") then return false end
     return true
 end
-
 local function scoreUrl(path, url)
     local p, l, score = path:lower(), url:lower(), 0
     if l:find("%.mp3") or l:find("%.ogg") then score = score + 50 end
@@ -113,7 +106,6 @@ local function scoreUrl(path, url)
     if p:find("video") or p:find("mp4") or l:find("%.mp4") then score = score - 40 end
     return score
 end
-
 local function findTitle(node, depth)
     if type(node) ~= "table" or depth > 4 then return nil end
     for _, k in ipairs({ "title", "judul", "videoTitle", "name" }) do
@@ -125,7 +117,6 @@ local function findTitle(node, depth)
     end
     return nil
 end
-
 local function collectUrls(node, path, out, depth)
     if depth > 6 then return end
     for k, v in pairs(node) do
@@ -138,7 +129,6 @@ local function collectUrls(node, path, out, depth)
         end
     end
 end
-
 local function findList(node, depth)
     if type(node) ~= "table" or depth > 4 then return nil end
     if #node > 0 and type(node[1]) == "table" then return node end
@@ -148,7 +138,6 @@ local function findList(node, depth)
     end
     return nil
 end
-
 local function findThumb(node, depth)
     if type(node) ~= "table" or depth > 5 then return nil end
     for k, v in pairs(node) do
@@ -162,20 +151,17 @@ local function findThumb(node, depth)
     end
     return nil
 end
-
 local function hashName(text)
     local h = 5381
     for i = 1, #text do h = (h * 33 + text:byte(i)) % 2147483647 end
     return tostring(h)
 end
-
 local function firstMissed(cps, visited, max)
     for i = 1, max do
         if cps[i] and not visited[i] then return i end
     end
     return nil
 end
-
 local function recStep(rec, s, useCP)
     if s.fell then
         if rec.paused then return "paused" end
@@ -208,7 +194,6 @@ local function recStep(rec, s, useCP)
     end
     return "record"
 end
-
 local function parseTracks(decoded)
     local tracks = {}
     if type(decoded) ~= "table" then return tracks end
@@ -226,7 +211,6 @@ local function parseTracks(decoded)
     end
     return tracks
 end
-
 local function fileKind(body)
     if type(body) ~= "string" or #body < 12 then return nil end
     local b1, b2 = body:byte(1, 2)
@@ -255,8 +239,6 @@ local function parseTitles(text)
     end
     return out
 end
-
--- HOROR PURE
 local function isKnifeTool(tool)
     if not tool or not tool:IsA("Tool") then return false end
     local n = tool.Name:lower()
@@ -280,16 +262,10 @@ local function hasKnife(p)
     end
     return false
 end
--- HOROR PURE END
-
 -- PURE END
 
--- ============================================================
--- EXECUTOR HELPERS
--- ============================================================
 local httpRequest = request or http_request or (syn and syn.request)
 local customAsset = getcustomasset or getsynasset
-
 local function httpGet(url)
     local ok, res = pcall(function()
         if httpRequest then
@@ -303,16 +279,12 @@ local function httpGet(url)
     if ok and type(res) == "string" and #res > 0 then return res end
     return nil, tostring(res)
 end
-
 local function copyText(text)
     local fn = setclipboard or toclipboard
     if not fn then return false end
     return (pcall(fn, text))
 end
 
--- ============================================================
--- GUI PALING ATAS
--- ============================================================
 YEL = Color3.fromRGB(124, 98, 240)
 PINK = Color3.fromRGB(98, 80, 196)
 CYAN = Color3.fromRGB(44, 44, 60)
@@ -337,7 +309,7 @@ end
 local dirty = false
 local function markDirty() dirty = true end
 
-local guiParent = (gethui and gethui()) or player:WaitForChild("PlayerGui")
+local guiParent = player:WaitForChild("PlayerGui")
 local function screenGui(name, order)
     local old = guiParent:FindFirstChild(name)
     if old then old:Destroy() end
@@ -425,13 +397,11 @@ border(panel, 4)
 round(panel, 14)
 panel:FindFirstChildOfClass("UIStroke").Color = YEL
 local panelScale = make("UIScale", { Scale = 1 }, panel)
-
 local bgFallback = make("Frame", { Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = CREAM,
     Active = false, ZIndex = 0 }, panel)
 local bgImg = make("ImageLabel", { Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
     ImageTransparency = 0.88, ScaleType = Enum.ScaleType.Crop, Active = false, ZIndex = 1 }, panel)
 round(bgFallback, 14); round(bgImg, 14)
-
 local header = make("Frame", { Size = UDim2.new(1, -12, 0, 44), Position = UDim2.new(0, 6, 0, 6),
     BackgroundColor3 = WHITE, Active = true, ZIndex = 3 }, panel)
 border(header)
@@ -455,10 +425,8 @@ local sidebar = make("ScrollingFrame", { Size = UDim2.new(0, 112, 1, -68), Posit
     AutomaticCanvasSize = Enum.AutomaticSize.Y, Active = true, ZIndex = 3 }, panel)
 make("UIListLayout", { Padding = UDim.new(0, 3), SortOrder = Enum.SortOrder.LayoutOrder }, sidebar)
 make("UIPadding", { PaddingTop = UDim.new(0, 2), PaddingLeft = UDim.new(0, 2), PaddingRight = UDim.new(0, 4) }, sidebar)
-
 local contentHolder = make("Frame", { Size = UDim2.new(1, -134, 1, -68), Position = UDim2.new(0, 126, 0, 60),
     BackgroundTransparency = 1, ZIndex = 3 }, panel)
-
 local resizeHandle = make("TextButton", { Size = UDim2.new(0, 22, 0, 22), Position = UDim2.new(1, -20, 1, -20),
     BackgroundColor3 = BLACK, Text = "//", TextColor3 = YEL, TextSize = 10, Font = Enum.Font.GothamBlack,
     Active = true, ZIndex = 10 }, panel)
@@ -498,7 +466,6 @@ for i, name in ipairs({ "HOME", "SURVIVAL", "RECORD", "FISHING", "VISUAL", "UTIL
         PaddingRight = UDim.new(0, 11), PaddingBottom = UDim.new(0, 8) }, page)
     pages[id] = page
 end
-
 local function applySearch()
     local q = searchBox.Text:lower()
     local page = pages[state.tab]
@@ -517,7 +484,6 @@ local function applySearch()
 end
 searchBox:GetPropertyChangedSignal("Text"):Connect(applySearch)
 
--- Komponen kartu
 local order = 0
 local function card(page, height, color)
     order = order + 1
@@ -653,9 +619,6 @@ local function slider(page, title, minV, maxV, initial, cb)
     return set
 end
 
--- ============================================================
--- UTIL & LOGIC
--- ============================================================
 local function getChar()
     local c = player.Character
     if not c then return nil end
@@ -720,7 +683,6 @@ local function drawTrail(frames)
     end
 end
 
--- SPEED & JUMP
 local jumpDefaults = nil
 local function rememberJump(hum)
     if not jumpDefaults or jumpDefaults.hum ~= hum then
@@ -757,7 +719,6 @@ connect(UserInputService.JumpRequest, function()
     if hum then hum.Jump = true end
 end)
 
--- FLY
 local flyPad = make("Frame", { Size = UDim2.new(0, 72, 0, 152), Position = UDim2.new(1, -90, 0.5, -150),
     BackgroundTransparency = 1, Visible = false }, gui)
 local function holdButton(text, y, key)
@@ -766,7 +727,6 @@ local function holdButton(text, y, key)
 end
 holdButton("UP", 0, "flyUp")
 holdButton("DOWN", 82, "flyDown")
-
 local function stopFly()
     local was = state.flyEnabled
     state.flyEnabled = false; state.flyUp = 0; state.flyDown = 0
@@ -808,7 +768,6 @@ local function startFly()
     return true
 end
 
--- KICK IMMUNITY / ANTI RAGDOLL
 local function protectStep()
     local c, rp, hum = getChar()
     if not (c and rp and hum) then return end
@@ -834,7 +793,6 @@ local function protectStep()
     end
 end
 task.spawn(function() while alive do task.wait(0.1); pcall(protectStep) end end)
-
 connect(RunService.Stepped, function()
     if not state.kickImmuneEnabled then return end
     for _, p in ipairs(Players:GetPlayers()) do
@@ -845,7 +803,6 @@ connect(RunService.Stepped, function()
         end
     end
 end)
-
 do
     local MAX_LINEAR, MAX_UP, MAX_ANGULAR = 300, 500, 40
     local lastGood, lastRoot
@@ -863,7 +820,6 @@ do
     end)
 end
 
--- ANTI AFK
 local function antiAfkClick()
     if state.antiAfk then
         pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton1(Vector2.new(0, 0)) end)
@@ -872,7 +828,6 @@ end
 task.spawn(function() while alive do task.wait(25); antiAfkClick() end end)
 connect(player.Idled, antiAfkClick)
 
--- ESP (lama: semua merah)
 local espFolder = Instance.new("Folder"); espFolder.Parent = worldFolder
 local esp = {}
 local function removeESP(p)
@@ -912,9 +867,6 @@ end
 connect(RunService.RenderStepped, updateESP)
 connect(Players.PlayerRemoving, removeESP)
 
--- ============================================================
--- HOROR: ESP UNGU KILLER + ESP MERAH BIASA
--- ============================================================
 local hororEspFolder = Instance.new("Folder"); hororEspFolder.Parent = worldFolder
 local hororEsp = {}
 local function removeHororESP(p)
@@ -966,9 +918,6 @@ end
 connect(RunService.RenderStepped, updateHororESP)
 connect(Players.PlayerRemoving, removeHororESP)
 
--- ============================================================
--- HOROR: KILLER MODE (auto-kejar + auto-tusuk pisau)
--- ============================================================
 local killStatus = "Idle"
 local function findKnifeInChar()
     local c = getChar()
@@ -1065,9 +1014,6 @@ local function stopKiller()
     if hum and not state.speedOn then hum.WalkSpeed = CFG.BASE_SPEED end
 end
 
--- ============================================================
--- HOROR: FLING BRUTAL (1 tombol + analog)
--- ============================================================
 local function doFling(dir)
     local _, rp, hum = getChar()
     if not (rp and hum) then return end
@@ -1122,9 +1068,6 @@ local function stopFling()
     end
 end
 
--- ============================================================
--- HOROR: GRAFIK + REFLEKSI
--- ============================================================
 local hororOrig = nil
 local hororFx = {}
 local function saveHororLighting()
@@ -1189,7 +1132,6 @@ local function applyRefleksi(on)
     end
 end
 
--- FLING BUTTON (ngambang, kiri bawah)
 local flingBtn = make("TextButton", { Size = UDim2.new(0, 78, 0, 78),
     Position = UDim2.new(1, -110, 1, -210), BackgroundColor3 = HOROR,
     Text = "FLING", TextColor3 = TEXT, Font = Enum.Font.GothamBlack, TextSize = 13,
@@ -1210,9 +1152,6 @@ flingBtn.InputEnded:Connect(function(input)
 end)
 table.insert(cleanups, stopFling)
 
--- ============================================================
--- HOROR TAB (di sidebar)
--- ============================================================
 local hororPage = pages.horor
 do
     section(hororPage, "MODE HOROR", HOROR)
@@ -1226,7 +1165,7 @@ do
     toggle(hororPage, "Refleksi (Glass)", "Ganti material part sekitar jadi Glass. Bisa turunin FPS.", false,
         applyRefleksi)
     section(hororPage, "FLING", HOROR)
-    infoCard(hororPage, "Tombol FLING ada di kiri bawah. Tahan + arahin analog/WASD. Lepas = berhenti. Velocity brutal + spin + trail.", 46, WHITE)
+    infoCard(hororPage, "Tombol FLING di kiri bawah. Tahan + arahin analog/WASD. Lepas = berhenti. Velocity brutal + spin + trail.", 46, WHITE)
     section(hororPage, "STATUS", CYAN)
     local statusLbl = infoCard(hororPage, "Idle", 26, WHITE)
     task.spawn(function()
@@ -1248,29 +1187,322 @@ do
     end)
 end
 
--- ============================================================
--- PRESET GRAFIS: tambah "Horor"
--- ============================================================
-do
-    -- sisipkan preset Horor ke PRESETS (setelah "Malam")
-    local hororPreset = { "Horor", "Dark horror mood. Shadows, red tint, bloom.", 0, 1.2, true,
-        { 180, 60, 60 }, 0.1, 0.45, 0.8 }
-    local inserted = false
-    for i, p in ipairs(PRESETS) do
-        if p[1] == "Malam" then table.insert(PRESETS, i + 1, hororPreset); inserted = true; break end
+local PRESETS = {
+    { "Realis", "Afternoon light, shadows and soft bloom.", 15, 2.5, true, { 255, 250, 245 }, 0.15, 0.30, 0.25 },
+    { "MC Kentang", "No shadows, no particles.", 12, 1.5, false, { 255, 255, 255 }, -0.2, 0.1, 0 },
+    { "Sakura", "Pink mood with glowing bloom.", 14, 2, true, { 255, 190, 210 }, 0.1, 0.3, 0.7 },
+    { "Senja", "Golden sunset with sun rays.", 17.6, 2.2, true, { 255, 214, 180 }, 0.18, 0.32, 0.45 },
+    { "Malam", "Blue night. Darker view.", 0, 2, true, { 150, 170, 255 }, 0, 0.25, 0.2 },
+    { "Horor", "Dark horror mood. Shadows, red tint, bloom.", 0, 1.2, true, { 180, 60, 60 }, 0.1, 0.45, 0.8 },
+    { "Pagi", "Soft morning light.", 7, 2, true, { 255, 240, 220 }, 0.05, 0.25, 0.2 },
+    { "Siang", "Bright clear noon, rich color.", 13.2, 2.6, true, { 255, 253, 248 }, 0.16, 0.24, 0.2 },
+}
+local original = {
+    ClockTime = Lighting.ClockTime, Brightness = Lighting.Brightness, GlobalShadows = Lighting.GlobalShadows,
+    Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient,
+    ExposureCompensation = Lighting.ExposureCompensation,
+}
+local themeFx, hiddenFx, disabledFx = {}, {}, {}
+local function resetGraphics()
+    if #themeFx == 0 then return end
+    for _, fx in ipairs(themeFx) do fx:Destroy() end
+    themeFx = {}
+    for obj, parent in pairs(hiddenFx) do pcall(function() obj.Parent = parent end) end
+    hiddenFx = {}
+    for obj in pairs(disabledFx) do pcall(function() obj.Enabled = true end) end
+    disabledFx = {}
+    for k, v in pairs(original) do Lighting[k] = v end
+end
+local function disableFx(obj)
+    if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Smoke") or obj:IsA("Fire")
+        or obj:IsA("Sparkles") or obj:IsA("PostEffect") then
+        if obj.Enabled then disabledFx[obj] = true; obj.Enabled = false end
     end
-    if not inserted then table.insert(PRESETS, hororPreset) end
-    -- tombol preset Horor di HOME
-    local hb = button(pages.home, "Horor (dark + shadow)", HOROR, function() applyTheme("Horor") end,
-        { Size = UDim2.new(1, 0, 0, 32), LayoutOrder = 900, TextSize = 11 })
-    make("UIPadding", { PaddingLeft = UDim.new(0, 8) }, hb)
+end
+local setThemeStatus = {}
+local function applyTheme(name)
+    local p
+    for _, q in ipairs(PRESETS) do if q[1] == name then p = q end end
+    resetGraphics()
+    if p then
+        for _, o in ipairs(Lighting:GetChildren()) do
+            if o:IsA("Atmosphere") then hiddenFx[o] = Lighting; o.Parent = nil
+            elseif o:IsA("PostEffect") then disableFx(o) end
+        end
+        Lighting.ClockTime = p[3]; Lighting.Brightness = p[4]; Lighting.GlobalShadows = p[5]
+        local tint = Color3.fromRGB(p[6][1], p[6][2], p[6][3])
+        local cc = make("ColorCorrectionEffect", { TintColor = tint, Saturation = p[7],
+            Contrast = name == "Realis" and 0.18 or 0 }, Lighting)
+        local atmo = make("Atmosphere", { Density = p[8] }, Lighting)
+        if name == "Sakura" then atmo.Color = tint end
+        local bloom = make("BloomEffect", { Intensity = p[9] }, Lighting)
+        themeFx = { cc, atmo, bloom }
+        if name == "Senja" then
+            cc.Contrast = 0.12
+            atmo.Color = Color3.fromRGB(255, 190, 140); atmo.Decay = Color3.fromRGB(190, 90, 70)
+            atmo.Haze = 1.8; atmo.Glare = 0.6
+            Lighting.OutdoorAmbient = Color3.fromRGB(150, 110, 100)
+            Lighting.Ambient = Color3.fromRGB(90, 65, 70)
+            table.insert(themeFx, make("SunRaysEffect", { Intensity = 0.14, Spread = 0.8 }, Lighting))
+        elseif name == "Siang" then
+            cc.Contrast = 0.14
+            atmo.Color = Color3.fromRGB(199, 220, 255); atmo.Decay = Color3.fromRGB(106, 140, 190)
+            atmo.Haze = 0.6; atmo.Glare = 0.1
+            Lighting.OutdoorAmbient = Color3.fromRGB(140, 145, 155)
+            Lighting.ExposureCompensation = 0.05
+            table.insert(themeFx, make("SunRaysEffect", { Intensity = 0.05, Spread = 0.6 }, Lighting))
+        elseif name == "Horor" then
+            cc.Contrast = 0.25
+            atmo.Color = Color3.fromRGB(180, 60, 60); atmo.Decay = Color3.fromRGB(90, 40, 50)
+            atmo.Haze = 2.0; atmo.Glare = 0.5
+            Lighting.OutdoorAmbient = Color3.fromRGB(50, 30, 40)
+            Lighting.Ambient = Color3.fromRGB(30, 20, 25)
+            table.insert(themeFx, make("SunRaysEffect", { Intensity = 0.2, Spread = 0.9 }, Lighting))
+        end
+        if name == "MC Kentang" then
+            bloom.Enabled = false
+            for _, o in ipairs(workspace:GetDescendants()) do
+                if not o:IsDescendantOf(worldFolder) then disableFx(o) end
+            end
+        end
+    end
+    for _, fn in ipairs(setThemeStatus) do fn(name) end
+    notify("Graphics: " .. name)
 end
 
--- ============================================================
--- SISA: CHECKPOINT, RECORD, FISHING, VISUAL, UTILITY, EXTRA, TOMBOL PINTAS,
--- DASHBOARD, TOGGLE MENU, SAVE/LOAD, UNLOAD, INIT
--- (identik dengan file lo yang sudah ada, tidak diubah)
--- ============================================================
+local function encVec(v) if v then return { x = v.X, y = v.Y, z = v.Z } end return nil end
+local function num(n) return type(n) == "number" and n == n and math.abs(n) < 1e7 end
+local function decVec(t)
+    if type(t) == "table" and num(t.x) and num(t.y) and num(t.z) then return Vector3.new(t.x, t.y, t.z) end
+    return nil
+end
+local function encCFMap(map)
+    local out = {}
+    for i, cf in pairs(map) do out[tostring(i)] = { pos = encVec(cf.Position), look = encVec(cf.LookVector) } end
+    return out
+end
+local function decCFMap(t)
+    local out = {}
+    if type(t) ~= "table" then return out end
+    for k, v in pairs(t) do
+        local i = tonumber(k)
+        local pos = type(v) == "table" and decVec(v.pos)
+        if i and i >= 1 and i <= CFG.MAX_CP and pos then
+            out[i] = CFrame.lookAt(pos, pos + (decVec(v.look) or Vector3.new(0, 0, -1)))
+        end
+    end
+    return out
+end
+local function serializeData()
+    local saved = {}
+    for name, data in pairs(state.saved) do
+        local frames = {}
+        for _, f in ipairs(data.frames) do
+            table.insert(frames, { pos = encVec(f.pos), look = encVec(f.look), jumped = f.jumped, time = f.time })
+        end
+        saved[name] = { type = data.type, target = data.target, order = data.order, frames = frames }
+    end
+    local jumps = {}
+    for i, v in pairs(state.cpRequireJump) do jumps[tostring(i)] = v end
+    local stats = table.clone(state.stats); stats.startTime = nil
+    return { saved = saved, playlist = state.playlist, cpPositions = encCFMap(state.cpPositions),
+        cpSafePos = encCFMap(state.cpSafePos), cpRequireJump = jumps, stats = stats }
+end
+local function restoreText(raw)
+    local ok, data = pcall(function() return HttpService:JSONDecode(raw) end)
+    if not ok or type(data) ~= "table" or type(data.saved) ~= "table" then notify("Invalid backup data"); return false end
+    local saved = {}
+    for name, d in pairs(data.saved) do
+        if type(d) == "table" and type(d.frames) == "table" then
+            local frames = {}
+            for _, f in ipairs(d.frames) do
+                local pos = type(f) == "table" and decVec(f.pos)
+                if pos and num(f.time) then
+                    table.insert(frames, { pos = pos, look = decVec(f.look), jumped = f.jumped == true, time = f.time })
+                end
+            end
+            saved[tostring(name)] = { type = d.type == "normal" and "normal" or "autowalk", target = d.target,
+                order = num(d.order) and d.order or 0, frames = frames }
+        end
+    end
+    state.saved = saved
+    state.playlist = {}
+    for _, item in ipairs(type(data.playlist) == "table" and data.playlist or {}) do
+        if type(item) == "table" and type(item.title) == "string" and type(item.urls) == "table" then
+            table.insert(state.playlist, item)
+        end
+    end
+    state.cpPositions = decCFMap(data.cpPositions); state.cpSafePos = decCFMap(data.cpSafePos)
+    state.cpRequireJump = {}
+    for k, v in pairs(type(data.cpRequireJump) == "table" and data.cpRequireJump or {}) do
+        if tonumber(k) then state.cpRequireJump[tonumber(k)] = v == true end
+    end
+    for k, v in pairs(type(data.stats) == "table" and data.stats or {}) do
+        if k ~= "startTime" and state.stats[k] ~= nil and num(v) then state.stats[k] = v end
+    end
+    state.currentCP = getHighestCP(); state.lastCPReached = 0
+    refreshCPButtons(); refreshSavedList(); musicUI.refresh()
+    markDirty()
+    notify("Backup restored")
+    return true
+end
+
+
+local home = pages.home
+local statTiles = {}
+do
+    local c = card(home, 64, Color3.new(1, 1, 1))
+    local shine = make("UIGradient", { Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(60, 44, 130)), ColorSequenceKeypoint.new(0.5, Color3.fromRGB(150, 90, 230)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(60, 44, 130)) }) }, c)
+    connect(RunService.RenderStepped, function()
+        if panel.Visible and state.tab == "home" then shine.Offset = Vector2.new((os.clock() * 0.35) % 2 - 1, 0) end
+    end)
+    local avatar = make("ImageLabel", { Size = UDim2.new(0, 48, 0, 48), Position = UDim2.new(0, 8, 0, 8),
+        BackgroundColor3 = CREAM }, c)
+    round(avatar, 24)
+    make("UIStroke", { Color = YEL, Thickness = 2 }, avatar)
+    label(c, { Size = UDim2.new(1, -74, 0, 22), Position = UDim2.new(0, 66, 0, 10), Text = "Hi, " .. player.DisplayName,
+        Font = Enum.Font.GothamBlack, TextSize = 16, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
+    label(c, { Size = UDim2.new(1, -74, 0, 22), Position = UDim2.new(0, 66, 0, 33),
+        Text = "Tap C to open or close. Drag the header to move.", TextSize = 9 })
+    task.spawn(function()
+        local ok, image = pcall(function()
+            return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+        end)
+        if ok and avatar.Parent then avatar.Image = image end
+    end)
+end
+do
+    local b = buttons(home, { { "ANALISIS MAP", Color3.new(1, 1, 1), function() cenchAnalyze() end } }, 40)[1]
+    b.TextSize = 13
+    make("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(32, 140, 180), Color3.fromRGB(130, 70, 200)) }, b)
+    local stroke = panel:FindFirstChildOfClass("UIStroke")
+    stroke.Color = Color3.new(1, 1, 1); stroke.Thickness = 2
+    local glow = make("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, YEL),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(80, 220, 255)), ColorSequenceKeypoint.new(1, YEL) }) }, stroke)
+    connect(RunService.RenderStepped, function(dt)
+        if panel.Visible then glow.Rotation = (glow.Rotation + dt * 60) % 360 end
+    end)
+end
+section(home, "MENU CEPAT", YEL)
+do
+    local items = {
+        { "SURVIVAL", "Speed, fly, CP", "survival", Color3.fromRGB(104, 76, 214) },
+        { "RECORD", "AutoWalk", "record", Color3.fromRGB(34, 128, 98) },
+        { "VISUAL", "ESP, tema", "visual", Color3.fromRGB(36, 110, 172) },
+        { "PLUS", "Koin, noclip", "plus", Color3.fromRGB(176, 72, 112) },
+        { "MUSIK", "Playlist", "extra", Color3.fromRGB(178, 112, 36) },
+        { "HOROR", "Killer, ESP ungu", "horor", Color3.fromRGB(120, 30, 40) },
+    }
+    order = order + 1
+    local grid = make("Frame", { Size = UDim2.new(1, 0, 0, 116), BackgroundTransparency = 1, LayoutOrder = order }, home)
+    make("UIGridLayout", { CellSize = UDim2.new(1 / 3, -5, 0, 54), CellPadding = UDim2.new(0, 6, 0, 6),
+        SortOrder = Enum.SortOrder.LayoutOrder }, grid)
+    for i, d in ipairs(items) do
+        local b = button(grid, "", Color3.new(1, 1, 1), function() selectTab(d[3]) end, { LayoutOrder = i })
+        make("UIGradient", { Rotation = 35, Color = ColorSequence.new(d[4], d[4]:Lerp(Color3.new(0, 0, 0), 0.6)) }, b)
+        label(b, { Size = UDim2.new(1, -16, 0, 20), Position = UDim2.new(0, 9, 0, 8), Text = d[1],
+            Font = Enum.Font.GothamBlack, TextSize = 13 })
+        label(b, { Size = UDim2.new(1, -16, 0, 14), Position = UDim2.new(0, 9, 0, 31), Text = d[2], TextSize = 9 })
+    end
+end
+section(home, "DASHBOARD", YEL)
+for _, defs in ipairs({
+    { { "fps", "FPS" }, { "ping", "PING" }, { "players", "PLAYERS" }, { "time", "PLAYTIME" } },
+    { { "cp", "TOP CP" }, { "falls", "FALLS" }, { "paths", "PATHS" }, { "runs", "WALK RUNS" } },
+}) do
+    order = order + 1
+    local row = make("Frame", { Size = UDim2.new(1, 0, 0, 48), BackgroundTransparency = 1, LayoutOrder = order }, home)
+    for i, d in ipairs(defs) do
+        local tile = make("Frame", { Size = UDim2.new(0.25, -5, 0, 46), Position = UDim2.new((i - 1) * 0.25, i > 1 and 2 or 0, 0, 0),
+            BackgroundColor3 = WHITE }, row)
+        border(tile)
+        local accent = make("Frame", { Size = UDim2.new(1, -24, 0, 3), Position = UDim2.new(0, 12, 0, 1),
+            BackgroundColor3 = ({ YEL, GREEN, Color3.fromRGB(70, 160, 220), Color3.fromRGB(230, 160, 60) })[i] }, tile)
+        round(accent, 2)
+        statTiles[d[1]] = label(tile, { Size = UDim2.new(1, -4, 0, 22), Position = UDim2.new(0, 2, 0, 5), Text = "-",
+            Font = Enum.Font.GothamBlack, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Center })
+        label(tile, { Size = UDim2.new(1, -4, 0, 12), Position = UDim2.new(0, 2, 0, 29), Text = d[2], TextSize = 8,
+            TextColor3 = SUB, TextXAlignment = Enum.TextXAlignment.Center })
+    end
+end
+section(home, "GRAPHICS", PINK)
+local graphicsInfo = infoCard(home, "Current: Game default. Measuring FPS...", 46, WHITE)
+local recommended = "MC Kentang"
+do
+    local defs = {}
+    for i = 1, #PRESETS do
+        local name = PRESETS[i][1]
+        table.insert(defs, { name, name == "MC Kentang" and GREEN or CYAN, function() applyTheme(name) end })
+    end
+    table.insert(defs, { "Default", WHITE, function() applyTheme("Game default") end })
+    for i = 1, #defs, 4 do
+        buttons(home, { defs[i], defs[i + 1], defs[i + 2], defs[i + 3] }, 30)
+    end
+end
+buttons(home, { { "USE RECOMMENDED", ORANGE, function() applyTheme(recommended) end } })
+local currentGraphic, fps = "Game default", 0
+table.insert(setThemeStatus, function(name) currentGraphic = name; markDirty() end)
+
+section(home, "MENU & SHORTCUT", PINK)
+cenchShortcutRow = make("Frame", { Size = UDim2.new(0, 258, 0, 36), Position = UDim2.new(0.5, -129, 1, -60),
+    BackgroundTransparency = 1, Visible = false }, gui)
+toggle(home, "Shortcut Buttons", "FLY, ESP and AIM buttons on screen.", false,
+    function(v) cenchShortcutRow.Visible = v end)
+local setBtnHidden = toggle(home, "Hide Button", "Invisible and locked in place.", false,
+    function(v) state.btnHidden = v; applyMenuButton(); markDirty() end)
+local setBtnSize = slider(home, "Button size", 36, 100, state.btnSize,
+    function(v) state.btnSize = v; applyMenuButton(); markDirty() end)
+
+section(home, "AUTO RESPAWN")
+toggle(home, "Auto Respawn", "Teleport back when you fall below Y -50.", true, function(v) state.autoRespawn = v end)
+toggle(home, "Respawn to Highest CP", "Uses your highest saved checkpoint.", true, function(v) state.respawnToHighestCP = v end)
+
+section(home, "BACKUP / RESTORE")
+buttons(home, {
+    { "Copy Backup", CYAN, function()
+        local ok, text = pcall(function() return HttpService:JSONEncode(serializeData()) end)
+        notify((ok and copyText(text)) and "Backup copied" or "Clipboard not available")
+    end },
+    { "Restore Backup", GREEN, function()
+        local ok, raw = pcall(function() return getclipboard() end)
+        if ok and type(raw) == "string" and raw ~= "" then restoreText(raw)
+        else notify("Cannot read clipboard") end
+    end },
+    { "Load GitHub", PINK, function()
+        task.spawn(function()
+            local body = httpGet(CFG.BACKUP_URL .. "?t=" .. os.time())
+            if body then restoreText(body) else notify("Download failed") end
+        end)
+    end },
+}, 36)
+
+section(home, "TOP ANTI FALL")
+infoCard(home, "Fewest falls first. Tap your name for AutoWalk, tap others to teleport.", 34, WHITE)
+local topList = listBox(home, 130)
+local function refreshTopAntiJatuh()
+    clearList(topList)
+    local list = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        table.insert(list, { name = p.Name, falls = state.playerFalls[p.Name] or 0 })
+    end
+    table.sort(list, function(a, b)
+        if a.falls == b.falls then return a.name < b.name end
+        return a.falls < b.falls
+    end)
+    for i, item in ipairs(list) do
+        button(topList, "#" .. i .. "  " .. item.name .. "  (falls: " .. item.falls .. ")",
+            item.name == player.Name and GREEN or WHITE, function()
+                if item.name ~= player.Name then teleportToPlayer(item.name)
+                elseif state.autoWalkDefaultActive then stopAutoWalkDefault()
+                else startAutoWalkDefault() end
+            end, { Size = UDim2.new(1, 0, 0, 24), LayoutOrder = i, TextSize = 9 })
+    end
+end
+
+section(home, "DEVICE", CYAN)
+local deviceText = infoCard(home, "", 58, WHITE)
 
 -- CHECKPOINT
 local cpButtons = {}
@@ -1705,7 +1937,7 @@ local function checkCarry()
 end
 task.spawn(function() while alive do task.wait(0.3); pcall(checkCarry) end end)
 
--- AUTO RESPAWN + HITUNG JATUH
+-- AUTO RESPAWN
 local function getRespawnTarget()
     if state.respawnToHighestCP then
         local h = getHighestCP()
@@ -1763,7 +1995,7 @@ task.spawn(function()
     end
 end)
 
--- FISHING (TP SAJA)
+-- FISHING
 local function setFishing(v)
     state.fishEnabled = v
     if state.fishThread then task.cancel(state.fishThread); state.fishThread = nil end
@@ -1778,7 +2010,6 @@ local function setFishing(v)
     end)
 end
 
--- COPY AVATAR
 local function copyAvatar(name)
     local t = Players:FindFirstChild(name)
     local mine = player.Character
@@ -1789,19 +2020,14 @@ local function copyAvatar(name)
     notify("Copied avatar (local only): " .. name)
 end
 
--- ============================================================
 -- ASSET & MUSIC
--- ============================================================
 local function toAsset(body, fileName)
     local ok, id = pcall(function() writefile(fileName, body); return customAsset(fileName) end)
     if ok then return id end
     return nil
 end
 task.spawn(function()
-    if not (writefile and customAsset) then
-        notify("Background needs writefile + getcustomasset")
-        return
-    end
+    if not (writefile and customAsset) then return end
     for _, url in ipairs({ CFG.BG_URL, CFG.BG_FALLBACK_URL }) do
         local body = httpGet(url .. "?t=" .. os.time())
         local kind = body and fileKind(body)
@@ -1810,7 +2036,6 @@ task.spawn(function()
             if id then bgImg.Image = id; bgFallback.Visible = false; return end
         end
     end
-    notify("Background download failed")
 end)
 
 local musicUI = {}
@@ -1818,7 +2043,6 @@ local playMusic, stopMusic, togglePause, fetchTrack
 do
 local musicRequest = 0
 local queue, queueIndex = {}, 0
-
 local island = make("TextButton", { Size = UDim2.new(0, 190, 0, 36), Position = UDim2.new(0.5, 0, 0, 6),
     AnchorPoint = Vector2.new(0.5, 0), BackgroundColor3 = Color3.new(0, 0, 0), Text = "", AutoButtonColor = false,
     Visible = false, Active = true, ZIndex = 95000 }, gui)
@@ -1872,7 +2096,6 @@ musicUI.setBar = function(show)
     barHidden = not show
     island.Visible = show and state.musicSound ~= nil
 end
-
 local function isSaved(track)
     for _, t in ipairs(state.playlist) do
         if t == track or (t.file and t.file == track.file) then return true end
@@ -1908,7 +2131,6 @@ islandButton("X", 218, RED, function()
     if musicUI.syncBar then musicUI.syncBar(false) end
     notify("Bar hidden, music keeps playing")
 end)
-
 connect(RunService.RenderStepped, function(dt)
     if not island.Visible then return end
     local s = state.musicSound
@@ -1924,7 +2146,6 @@ connect(RunService.RenderStepped, function(dt)
             s.TimeLength // 60, s.TimeLength % 60)
     end
 end)
-
 local function loadPoster(track, myRequest)
     disc.Image = ""; discGradient.Enabled = true
     if not (track.thumb and writefile and customAsset) then return end
@@ -1963,7 +2184,7 @@ fetchTrack = function(track)
     if #track.urls == 0 and track.query then
         local body, err = httpGet(CFG.MUSIC_API_BASE .. "?q=" .. HttpService:UrlEncode(track.query)
             .. "&apikey=" .. HttpService:UrlEncode(CFG.MUSIC_API_KEY))
-        if not body then return nil, "Music API failed: " .. tostring(err):sub(1, 60) end
+        if not body then return nil, "Music API failed" end
         local ok, decoded = pcall(function() return HttpService:JSONDecode(body) end)
         local found = ok and parseTracks(decoded)[1]
         if not found then return nil, "Not found: " .. track.title end
@@ -1984,8 +2205,8 @@ fetchTrack = function(track)
                 local id = toAsset(body, name)
                 if id then track.file = name; return id end
                 reason = "Cannot save the audio file"
-            elseif body then reason = "Link returned " .. (kind or "non-audio data") .. ", needs mp3/ogg"
-            else reason = "Download failed: " .. tostring(err):sub(1, 60) end
+            elseif body then reason = "Link returned " .. (kind or "non-audio") .. ", needs mp3/ogg"
+            else reason = "Download failed" end
         end
     end
     return nil, reason
@@ -2021,830 +2242,16 @@ local function searchMusic(query)
         local url = CFG.MUSIC_API_BASE .. "?q=" .. HttpService:UrlEncode(query)
             .. "&apikey=" .. HttpService:UrlEncode(CFG.MUSIC_API_KEY)
         local body, err = httpGet(url)
-        if not body then musicUI.status("Music API failed: " .. tostring(err):sub(1, 80)); return end
-        if writefile then pcall(writefile, "CenchMusicDebug.txt", body) end
+        if not body then musicUI.status("Music API failed"); return end
         local ok, decoded = pcall(function() return HttpService:JSONDecode(body) end)
-        if not ok then musicUI.status("API did not return JSON (see CenchMusicDebug.txt)"); return end
+        if not ok then musicUI.status("API did not return JSON"); return end
         state.musicResults = parseTracks(decoded)
         musicUI.refresh()
-        musicUI.status(#state.musicResults > 0 and ("Found " .. #state.musicResults .. " track(s)")
-            or "No audio link in response (see CenchMusicDebug.txt)")
+        musicUI.status(#state.musicResults > 0 and ("Found " .. #state.musicResults .. " track(s)") or "No audio link")
     end)
 end
 
--- ============================================================
--- GRAFIS
--- ============================================================
-local original = {
-    ClockTime = Lighting.ClockTime, Brightness = Lighting.Brightness, GlobalShadows = Lighting.GlobalShadows,
-    Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient,
-    ExposureCompensation = Lighting.ExposureCompensation,
-}
-local themeFx, hiddenFx, disabledFx = {}, {}, {}
-local PRESETS = {
-    { "Realis", "Afternoon light, shadows and soft bloom. For strong phones.", 15, 2.5, true, { 255, 250, 245 }, 0.15, 0.30, 0.25 },
-    { "MC Kentang", "No shadows, no particles. Best for low-end phones.", 12, 1.5, false, { 255, 255, 255 }, -0.2, 0.1, 0 },
-    { "Sakura", "Pink mood with glowing bloom. Medium to strong phones.", 14, 2, true, { 255, 190, 210 }, 0.1, 0.3, 0.7 },
-    { "Senja", "Golden sunset with sun rays.", 17.6, 2.2, true, { 255, 214, 180 }, 0.18, 0.32, 0.45 },
-    { "Malam", "Blue night. Darker view.", 0, 2, true, { 150, 170, 255 }, 0, 0.25, 0.2 },
-    { "Pagi", "Soft morning light.", 7, 2, true, { 255, 240, 220 }, 0.05, 0.25, 0.2 },
-    { "Siang", "Bright clear noon, rich color.", 13.2, 2.6, true, { 255, 253, 248 }, 0.16, 0.24, 0.2 },
-}
-local function resetGraphics()
-    if #themeFx == 0 then return end
-    for _, fx in ipairs(themeFx) do fx:Destroy() end
-    themeFx = {}
-    for obj, parent in pairs(hiddenFx) do pcall(function() obj.Parent = parent end) end
-    hiddenFx = {}
-    for obj in pairs(disabledFx) do pcall(function() obj.Enabled = true end) end
-    disabledFx = {}
-    for k, v in pairs(original) do Lighting[k] = v end
-end
-local function disableFx(obj)
-    if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Smoke") or obj:IsA("Fire")
-        or obj:IsA("Sparkles") or obj:IsA("PostEffect") then
-        if obj.Enabled then disabledFx[obj] = true; obj.Enabled = false end
-    end
-end
-local setThemeStatus = {}
-local function applyTheme(name)
-    local p
-    for _, q in ipairs(PRESETS) do if q[1] == name then p = q end end
-    resetGraphics()
-    if p then
-        for _, o in ipairs(Lighting:GetChildren()) do
-            if o:IsA("Atmosphere") then hiddenFx[o] = Lighting; o.Parent = nil
-            elseif o:IsA("PostEffect") then disableFx(o) end
-        end
-        Lighting.ClockTime = p[3]; Lighting.Brightness = p[4]; Lighting.GlobalShadows = p[5]
-        local tint = Color3.fromRGB(p[6][1], p[6][2], p[6][3])
-        local cc = make("ColorCorrectionEffect", { TintColor = tint, Saturation = p[7],
-            Contrast = name == "Realis" and 0.18 or 0 }, Lighting)
-        local atmo = make("Atmosphere", { Density = p[8] }, Lighting)
-        if name == "Sakura" then atmo.Color = tint end
-        local bloom = make("BloomEffect", { Intensity = p[9] }, Lighting)
-        themeFx = { cc, atmo, bloom }
-        if name == "Senja" then
-            cc.Contrast = 0.12
-            atmo.Color = Color3.fromRGB(255, 190, 140); atmo.Decay = Color3.fromRGB(190, 90, 70)
-            atmo.Haze = 1.8; atmo.Glare = 0.6
-            Lighting.OutdoorAmbient = Color3.fromRGB(150, 110, 100)
-            Lighting.Ambient = Color3.fromRGB(90, 65, 70)
-            table.insert(themeFx, make("SunRaysEffect", { Intensity = 0.14, Spread = 0.8 }, Lighting))
-        elseif name == "Siang" then
-            cc.Contrast = 0.14
-            atmo.Color = Color3.fromRGB(199, 220, 255); atmo.Decay = Color3.fromRGB(106, 140, 190)
-            atmo.Haze = 0.6; atmo.Glare = 0.1
-            Lighting.OutdoorAmbient = Color3.fromRGB(140, 145, 155)
-            Lighting.ExposureCompensation = 0.05
-            table.insert(themeFx, make("SunRaysEffect", { Intensity = 0.05, Spread = 0.6 }, Lighting))
-        elseif name == "Horor" then
-            cc.Contrast = 0.25
-            atmo.Color = Color3.fromRGB(180, 60, 60); atmo.Decay = Color3.fromRGB(90, 40, 50)
-            atmo.Haze = 2.0; atmo.Glare = 0.5
-            Lighting.OutdoorAmbient = Color3.fromRGB(50, 30, 40)
-            Lighting.Ambient = Color3.fromRGB(30, 20, 25)
-            table.insert(themeFx, make("SunRaysEffect", { Intensity = 0.2, Spread = 0.9 }, Lighting))
-        end
-        if name == "MC Kentang" then
-            bloom.Enabled = false
-            for _, o in ipairs(workspace:GetDescendants()) do
-                if not o:IsDescendantOf(worldFolder) then disableFx(o) end
-            end
-        end
-    end
-    for _, fn in ipairs(setThemeStatus) do fn(name) end
-    notify("Graphics: " .. name)
-end
-
--- ============================================================
--- BACKUP
--- ============================================================
-local function encVec(v) if v then return { x = v.X, y = v.Y, z = v.Z } end return nil end
-local function num(n) return type(n) == "number" and n == n and math.abs(n) < 1e7 end
-local function decVec(t)
-    if type(t) == "table" and num(t.x) and num(t.y) and num(t.z) then return Vector3.new(t.x, t.y, t.z) end
-    return nil
-end
-local function encCFMap(map)
-    local out = {}
-    for i, cf in pairs(map) do out[tostring(i)] = { pos = encVec(cf.Position), look = encVec(cf.LookVector) } end
-    return out
-end
-local function decCFMap(t)
-    local out = {}
-    if type(t) ~= "table" then return out end
-    for k, v in pairs(t) do
-        local i = tonumber(k)
-        local pos = type(v) == "table" and decVec(v.pos)
-        if i and i >= 1 and i <= CFG.MAX_CP and pos then
-            out[i] = CFrame.lookAt(pos, pos + (decVec(v.look) or Vector3.new(0, 0, -1)))
-        end
-    end
-    return out
-end
-local function serializeData()
-    local saved = {}
-    for name, data in pairs(state.saved) do
-        local frames = {}
-        for _, f in ipairs(data.frames) do
-            table.insert(frames, { pos = encVec(f.pos), look = encVec(f.look), jumped = f.jumped, time = f.time })
-        end
-        saved[name] = { type = data.type, target = data.target, order = data.order, frames = frames }
-    end
-    local jumps = {}
-    for i, v in pairs(state.cpRequireJump) do jumps[tostring(i)] = v end
-    local stats = table.clone(state.stats); stats.startTime = nil
-    return { saved = saved, playlist = state.playlist, cpPositions = encCFMap(state.cpPositions),
-        cpSafePos = encCFMap(state.cpSafePos), cpRequireJump = jumps, stats = stats }
-end
-local function restoreText(raw)
-    local ok, data = pcall(function() return HttpService:JSONDecode(raw) end)
-    if not ok or type(data) ~= "table" or type(data.saved) ~= "table" then notify("Invalid backup data"); return false end
-    local saved = {}
-    for name, d in pairs(data.saved) do
-        if type(d) == "table" and type(d.frames) == "table" then
-            local frames = {}
-            for _, f in ipairs(d.frames) do
-                local pos = type(f) == "table" and decVec(f.pos)
-                if pos and num(f.time) then
-                    table.insert(frames, { pos = pos, look = decVec(f.look), jumped = f.jumped == true, time = f.time })
-                end
-            end
-            saved[tostring(name)] = { type = d.type == "normal" and "normal" or "autowalk", target = d.target,
-                order = num(d.order) and d.order or 0, frames = frames }
-        end
-    end
-    state.saved = saved
-    state.playlist = {}
-    for _, item in ipairs(type(data.playlist) == "table" and data.playlist or {}) do
-        if type(item) == "table" and type(item.title) == "string" and type(item.urls) == "table" then
-            table.insert(state.playlist, item)
-        end
-    end
-    state.cpPositions = decCFMap(data.cpPositions); state.cpSafePos = decCFMap(data.cpSafePos)
-    state.cpRequireJump = {}
-    for k, v in pairs(type(data.cpRequireJump) == "table" and data.cpRequireJump or {}) do
-        if tonumber(k) then state.cpRequireJump[tonumber(k)] = v == true end
-    end
-    for k, v in pairs(type(data.stats) == "table" and data.stats or {}) do
-        if k ~= "startTime" and state.stats[k] ~= nil and num(v) then state.stats[k] = v end
-    end
-    state.currentCP = getHighestCP(); state.lastCPReached = 0
-    refreshCPButtons(); refreshSavedList(); musicUI.refresh()
-    markDirty()
-    notify("Backup restored")
-    return true
-end
-
--- ============================================================
--- PAGES
--- ============================================================
-local home = pages.home
-local statTiles = {}
-do
-    local c = card(home, 64, Color3.new(1, 1, 1))
-    local shine = make("UIGradient", { Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0, Color3.fromRGB(60, 44, 130)), ColorSequenceKeypoint.new(0.5, Color3.fromRGB(150, 90, 230)),
-        ColorSequenceKeypoint.new(1, Color3.fromRGB(60, 44, 130)) }) }, c)
-    connect(RunService.RenderStepped, function()
-        if panel.Visible and state.tab == "home" then shine.Offset = Vector2.new((os.clock() * 0.35) % 2 - 1, 0) end
-    end)
-    local avatar = make("ImageLabel", { Size = UDim2.new(0, 48, 0, 48), Position = UDim2.new(0, 8, 0, 8),
-        BackgroundColor3 = CREAM }, c)
-    round(avatar, 24)
-    make("UIStroke", { Color = YEL, Thickness = 2 }, avatar)
-    label(c, { Size = UDim2.new(1, -74, 0, 22), Position = UDim2.new(0, 66, 0, 10), Text = "Hi, " .. player.DisplayName,
-        Font = Enum.Font.GothamBlack, TextSize = 16, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
-    label(c, { Size = UDim2.new(1, -74, 0, 22), Position = UDim2.new(0, 66, 0, 33),
-        Text = "Tap C to open or close. Drag the header to move.", TextSize = 9 })
-    task.spawn(function()
-        local ok, image = pcall(function()
-            return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
-        end)
-        if ok and avatar.Parent then avatar.Image = image end
-    end)
-end
-do
-    local b = buttons(home, { { "ANALISIS MAP", Color3.new(1, 1, 1), function() cenchAnalyze() end } }, 40)[1]
-    b.TextSize = 13
-    make("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(32, 140, 180), Color3.fromRGB(130, 70, 200)) }, b)
-    local stroke = panel:FindFirstChildOfClass("UIStroke")
-    stroke.Color = Color3.new(1, 1, 1); stroke.Thickness = 2
-    local glow = make("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, YEL),
-        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(80, 220, 255)), ColorSequenceKeypoint.new(1, YEL) }) }, stroke)
-    connect(RunService.RenderStepped, function(dt)
-        if panel.Visible then glow.Rotation = (glow.Rotation + dt * 60) % 360 end
-    end)
-end
-section(home, "MENU CEPAT", YEL)
-do
-    local items = {
-        { "SURVIVAL", "Speed, fly, CP", "survival", Color3.fromRGB(104, 76, 214) },
-        { "RECORD", "AutoWalk", "record", Color3.fromRGB(34, 128, 98) },
-        { "VISUAL", "ESP, tema", "visual", Color3.fromRGB(36, 110, 172) },
-        { "PLUS", "Koin, noclip", "plus", Color3.fromRGB(176, 72, 112) },
-        { "MUSIK", "Playlist", "extra", Color3.fromRGB(178, 112, 36) },
-        { "HOROR", "Killer, ESP ungu", "horor", Color3.fromRGB(120, 30, 40) },
-    }
-    order = order + 1
-    local grid = make("Frame", { Size = UDim2.new(1, 0, 0, 116), BackgroundTransparency = 1, LayoutOrder = order }, home)
-    make("UIGridLayout", { CellSize = UDim2.new(1 / 3, -5, 0, 54), CellPadding = UDim2.new(0, 6, 0, 6),
-        SortOrder = Enum.SortOrder.LayoutOrder }, grid)
-    for i, d in ipairs(items) do
-        local b = button(grid, "", Color3.new(1, 1, 1), function() selectTab(d[3]) end, { LayoutOrder = i })
-        make("UIGradient", { Rotation = 35, Color = ColorSequence.new(d[4], d[4]:Lerp(Color3.new(0, 0, 0), 0.6)) }, b)
-        label(b, { Size = UDim2.new(1, -16, 0, 20), Position = UDim2.new(0, 9, 0, 8), Text = d[1],
-            Font = Enum.Font.GothamBlack, TextSize = 13 })
-        label(b, { Size = UDim2.new(1, -16, 0, 14), Position = UDim2.new(0, 9, 0, 31), Text = d[2], TextSize = 9 })
-    end
-end
-section(home, "DASHBOARD", YEL)
-for _, defs in ipairs({
-    { { "fps", "FPS" }, { "ping", "PING" }, { "players", "PLAYERS" }, { "time", "PLAYTIME" } },
-    { { "cp", "TOP CP" }, { "falls", "FALLS" }, { "paths", "PATHS" }, { "runs", "WALK RUNS" } },
-}) do
-    order = order + 1
-    local row = make("Frame", { Size = UDim2.new(1, 0, 0, 48), BackgroundTransparency = 1, LayoutOrder = order }, home)
-    for i, d in ipairs(defs) do
-        local tile = make("Frame", { Size = UDim2.new(0.25, -5, 0, 46), Position = UDim2.new((i - 1) * 0.25, i > 1 and 2 or 0, 0, 0),
-            BackgroundColor3 = WHITE }, row)
-        border(tile)
-        local accent = make("Frame", { Size = UDim2.new(1, -24, 0, 3), Position = UDim2.new(0, 12, 0, 1),
-            BackgroundColor3 = ({ YEL, GREEN, Color3.fromRGB(70, 160, 220), Color3.fromRGB(230, 160, 60) })[i] }, tile)
-        round(accent, 2)
-        statTiles[d[1]] = label(tile, { Size = UDim2.new(1, -4, 0, 22), Position = UDim2.new(0, 2, 0, 5), Text = "-",
-            Font = Enum.Font.GothamBlack, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Center })
-        label(tile, { Size = UDim2.new(1, -4, 0, 12), Position = UDim2.new(0, 2, 0, 29), Text = d[2], TextSize = 8,
-            TextColor3 = SUB, TextXAlignment = Enum.TextXAlignment.Center })
-    end
-end
-
-section(home, "GRAPHICS", PINK)
-local graphicsInfo = infoCard(home, "Current: Game default. Measuring FPS...", 46, WHITE)
-local recommended = "MC Kentang"
-do
-    local defs = {}
-    for i = 1, #PRESETS do
-        local name = PRESETS[i][1]
-        table.insert(defs, { name, name == "MC Kentang" and GREEN or CYAN, function() applyTheme(name) end })
-    end
-    table.insert(defs, { "Default", WHITE, function() applyTheme("Game default") end })
-    for i = 1, #defs, 4 do
-        buttons(home, { defs[i], defs[i + 1], defs[i + 2], defs[i + 3] }, 30)
-    end
-end
-buttons(home, { { "USE RECOMMENDED", ORANGE, function() applyTheme(recommended) end } })
-local currentGraphic, fps = "Game default", 0
-table.insert(setThemeStatus, function(name) currentGraphic = name; markDirty() end)
-
-section(home, "MENU & SHORTCUT", PINK)
-cenchShortcutRow = make("Frame", { Size = UDim2.new(0, 258, 0, 36), Position = UDim2.new(0.5, -129, 1, -60),
-    BackgroundTransparency = 1, Visible = false }, gui)
-toggle(home, "Shortcut Buttons", "FLY, ESP and AIM buttons on screen.", false,
-    function(v) cenchShortcutRow.Visible = v end)
-local setBtnHidden = toggle(home, "Hide Button", "Invisible and locked in place. Tap the spot to open.", false,
-    function(v) state.btnHidden = v; applyMenuButton(); markDirty() end)
-local setBtnSize = slider(home, "Button size", 36, 100, state.btnSize,
-    function(v) state.btnSize = v; applyMenuButton(); markDirty() end)
-
-section(home, "AUTO RESPAWN")
-toggle(home, "Auto Respawn", "Teleport back when you fall below Y -50.", true, function(v) state.autoRespawn = v end)
-toggle(home, "Respawn to Highest CP", "Uses your highest saved checkpoint.", true, function(v) state.respawnToHighestCP = v end)
-
-section(home, "BACKUP / RESTORE")
-buttons(home, {
-    { "Copy Backup", CYAN, function()
-        local ok, text = pcall(function() return HttpService:JSONEncode(serializeData()) end)
-        notify((ok and copyText(text)) and "Backup copied" or "Clipboard not available")
-    end },
-    { "Restore Backup", GREEN, function()
-        local ok, raw = pcall(function() return getclipboard() end)
-        if ok and type(raw) == "string" and raw ~= "" then restoreText(raw)
-        else notify("Cannot read clipboard, use Load GitHub") end
-    end },
-    { "Load GitHub", PINK, function()
-        task.spawn(function()
-            local body = httpGet(CFG.BACKUP_URL .. "?t=" .. os.time())
-            if body then restoreText(body) else notify("Download failed") end
-        end)
-    end },
-}, 36)
-
-section(home, "TOP ANTI FALL")
-infoCard(home, "Fewest falls first. Tap your name for AutoWalk, tap others to teleport.", 34, WHITE)
-local topList = listBox(home, 130)
-local function refreshTopAntiJatuh()
-    clearList(topList)
-    local list = {}
-    for _, p in ipairs(Players:GetPlayers()) do
-        table.insert(list, { name = p.Name, falls = state.playerFalls[p.Name] or 0 })
-    end
-    table.sort(list, function(a, b)
-        if a.falls == b.falls then return a.name < b.name end
-        return a.falls < b.falls
-    end)
-    for i, item in ipairs(list) do
-        button(topList, "#" .. i .. "  " .. item.name .. "  (falls: " .. item.falls .. ")",
-            item.name == player.Name and GREEN or WHITE, function()
-                if item.name ~= player.Name then teleportToPlayer(item.name)
-                elseif state.autoWalkDefaultActive then stopAutoWalkDefault()
-                else startAutoWalkDefault() end
-            end, { Size = UDim2.new(1, 0, 0, 24), LayoutOrder = i, TextSize = 9 })
-    end
-end
-
-section(home, "DEVICE", CYAN)
-local deviceText = infoCard(home, "", 58, WHITE)
-
-do -- BANNER
-    task.spawn(function()
-        if not (writefile and customAsset) then return end
-        local body = httpGet("https://api.github.com/repos/VRSGFXWEB/sc-cench/contents")
-        local ok, list = pcall(function() return HttpService:JSONDecode(body) end)
-        if not ok or type(list) ~= "table" then notify("Banner: cannot read the GitHub repo"); return end
-        local pick
-        for _, f in ipairs(list) do
-            local n = type(f) == "table" and type(f.name) == "string" and f.name:lower() or ""
-            if n:sub(-4) == ".png" and n ~= "sakura.png" and n ~= "bg.png" then
-                if n:find("banner") then pick = f; break end
-                pick = pick or f
-            end
-        end
-        if not pick then notify("Banner: no PNG found in the repo"); return end
-        local data = httpGet(pick.download_url)
-        if not data or fileKind(data) ~= "png" then notify("Banner download failed"); return end
-        local id = toAsset(data, "cench_banner.png")
-        if not id or not alive then return end
-        local c = card(pages.home, 110, WHITE)
-        c.Parent.LayoutOrder = -1
-        local img = make("ImageLabel", { Size = UDim2.new(1, -8, 1, -8), Position = UDim2.new(0, 4, 0, 4),
-            BackgroundTransparency = 1, Image = id, ScaleType = Enum.ScaleType.Fit, ImageTransparency = 1 }, c)
-        cenchTween(img, 0.6, { ImageTransparency = 0 })
-        notify("Banner: " .. pick.name)
-    end)
-end
-
-do -- HIDE
-    local OFFSET = Vector3.new(0, 5000, 0)
-    local realCF, movedRoot = nil, nil
-    local function restore()
-        if movedRoot and movedRoot.Parent then movedRoot.CFrame = realCF end
-        movedRoot = nil
-    end
-    connect(RunService.Heartbeat, function()
-        if not state.hidden then return end
-        local _, rp = getChar()
-        if rp and not movedRoot then
-            realCF, movedRoot = rp.CFrame, rp
-            rp.CFrame = realCF + OFFSET
-        end
-    end)
-    RunService:BindToRenderStep("CenchHide", Enum.RenderPriority.First.Value, restore)
-    connect(RunService.Stepped, restore)
-    table.insert(cleanups, function()
-        state.hidden = false
-        RunService:UnbindFromRenderStep("CenchHide")
-        restore()
-    end)
-    section(pages.survival, "HIDE CHARACTER", PINK)
-    local setHide = toggle(pages.survival, "Hide Me", "Others see you far above. Experimental.", false, function(v)
-        state.hidden = v
-        if not v then restore() end
-        notify(v and "Hide ON" or "Hide OFF")
-    end)
-    connect(player.CharacterAdded, function() state.hidden = false; movedRoot = nil; setHide(false, true) end)
-end
-
-do -- AUTO KOIN
-    local running, thread, ready = false, nil, false
-    local page = pages.plus
-    local parts, prompts = {}, {}
-    local delay, double, setAuto = 2, false, nil
-    section(page, "AUTO KOIN", YEL)
-    local status = infoCard(page, "Berdiri di tombol/area submit, lalu tekan SET SUBMIT.", 46, WHITE)
-    local function coinValue()
-        local ls = player:FindFirstChild("leaderstats")
-        if not ls then return nil end
-        local pick
-        for _, v in ipairs(ls:GetChildren()) do
-            if v:IsA("ValueBase") then
-                local n = v.Name:lower()
-                if n:find("coin") or n:find("koin") or n:find("money") or n:find("uang") or n:find("cash") then
-                    pick = v; break
-                end
-                if not pick and tonumber(v.Value) then pick = v end
-            end
-        end
-        if pick then return tonumber(pick.Value), pick.Name end
-        return nil
-    end
-    local function setSubmit()
-        local c, rp = getChar()
-        if not rp then notify("No character"); return end
-        table.clear(parts); table.clear(prompts)
-        local params = OverlapParams.new()
-        params.FilterType = Enum.RaycastFilterType.Exclude
-        params.FilterDescendantsInstances = { c, worldFolder }
-        local best, bestScore = nil, math.huge
-        for _, part in ipairs(workspace:GetPartBoundsInBox(rp.CFrame, Vector3.new(6, 9, 6), params)) do
-            if part:FindFirstChildOfClass("TouchTransmitter") then
-                local n = part.Name:lower()
-                local score = (part.Position - rp.Position).Magnitude
-                if n:find("submit") or n:find("sell") or n:find("claim") or n:find("finish") or n:find("reward") then
-                    score = score - 1000
-                end
-                if score < bestScore then best, bestScore = part, score end
-            end
-            for _, d in ipairs(part:GetDescendants()) do
-                if d:IsA("ProximityPrompt") and #prompts == 0 then table.insert(prompts, d) end
-            end
-        end
-        if best then table.insert(parts, best) end
-        ready = (best ~= nil and firetouchinterest ~= nil) or (#prompts > 0 and fireproximityprompt ~= nil)
-        status.Text = ready and ("Submit: " .. (best and best.Name or "prompt")) or "Submit tidak terdeteksi / executor tidak mendukung."
-    end
-    local function stop()
-        running = false
-        if thread then task.cancel(thread); thread = nil end
-    end
-    local function submitOnce()
-        local _, rp, hum = getChar()
-        if not (rp and hum) or hum.Health <= 0 then return false end
-        local fired = false
-        for _ = 1, double and 2 or 1 do
-            for _, part in ipairs(parts) do
-                if firetouchinterest and part.Parent and rp.Parent then
-                    firetouchinterest(rp, part, 0); task.wait(); firetouchinterest(rp, part, 1); fired = true
-                end
-            end
-            for _, prompt in ipairs(prompts) do
-                if fireproximityprompt and prompt.Parent then fireproximityprompt(prompt); fired = true end
-            end
-        end
-        return fired
-    end
-    local function start()
-        stop()
-        if not ready then notify("Tekan SET SUBMIT dulu"); setAuto(false, true); return end
-        running = true
-        thread = task.spawn(function()
-            local first, statName = coinValue()
-            local count, last, dry = 0, first, 0
-            while running and alive do
-                if submitOnce() then
-                    count = count + 1
-                    task.wait(delay)
-                    local now = coinValue()
-                    if now and first then
-                        dry = now > last and 0 or dry + 1
-                        last = now
-                        status.Text = "Submit: " .. count .. "x | " .. statName .. ": " .. now .. " (+" .. (now - first) .. ")"
-                        if dry == 5 then notify("Koin tidak nambah: server menolak atau masih cooldown") end
-                    else
-                        status.Text = "Submit: " .. count .. "x | nilai koin tidak terbaca"
-                    end
-                else task.wait(1) end
-            end
-        end)
-    end
-    buttons(page, { { "SET SUBMIT", GREEN, setSubmit } })
-    setAuto = toggle(page, "Auto Koin", "Ulang submit terus sampai dimatikan.", false,
-        function(v) if v then start() else stop() end end)
-    toggle(page, "Submit 2x", "Kirim dua kali. Dobel hanya kalau server tidak menahan.", false, function(v) double = v end)
-    slider(page, "Jeda submit (detik)", 1, 15, delay, function(v) delay = v end)
-    table.insert(cleanups, stop)
-end
-
-do -- PLUS
-    local page = pages.plus
-    section(page, "GERAK", PINK)
-    local noclip, changed = false, {}
-    local function setNoclip(v)
-        noclip = v
-        if not v then
-            for part in pairs(changed) do if part.Parent then part.CanCollide = true end end
-            table.clear(changed)
-        end
-    end
-    connect(RunService.Stepped, function()
-        local c = noclip and player.Character
-        if not c then return end
-        for _, part in ipairs(c:GetDescendants()) do
-            if part:IsA("BasePart") and part.CanCollide then changed[part] = true; part.CanCollide = false end
-        end
-    end)
-    toggle(page, "Noclip", "Tembus tembok dan objek.", false, setNoclip)
-    local infJump = false
-    connect(UserInputService.JumpRequest, function()
-        local _, _, hum = getChar()
-        if infJump and hum and hum.Health > 0 then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
-    end)
-    toggle(page, "Infinite Jump", "Lompat lagi di udara.", false, function(v) infJump = v end)
-
-    local tapTp = false
-    local function tapTeleport(pos)
-        local c, rp = getChar()
-        if not (tapTp and rp) then return end
-        local ray = workspace.CurrentCamera:ScreenPointToRay(pos.X, pos.Y)
-        local params = RaycastParams.new()
-        params.FilterType = Enum.RaycastFilterType.Exclude
-        params.FilterDescendantsInstances = { c, worldFolder }
-        local hit = workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
-        if hit then moveRoot(rp, rp.CFrame.Rotation + hit.Position + Vector3.new(0, 4, 0)) end
-    end
-    connect(UserInputService.TouchTapInWorld, function(pos, processed) if not processed then tapTeleport(pos) end end)
-    connect(UserInputService.InputBegan, function(input, processed)
-        if not processed and input.UserInputType == Enum.UserInputType.MouseButton1 then tapTeleport(input.Position) end
-    end)
-    toggle(page, "Tap Teleport", "Ketuk tanah untuk pindah ke sana.", false, function(v) tapTp = v end)
-
-    local saved
-    local function setBright(v)
-        if v and not saved then
-            saved = { Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient,
-                Brightness = Lighting.Brightness, GlobalShadows = Lighting.GlobalShadows, FogEnd = Lighting.FogEnd }
-            Lighting.Ambient = Color3.new(1, 1, 1); Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
-            Lighting.Brightness = 2; Lighting.GlobalShadows = false; Lighting.FogEnd = 100000
-        elseif not v and saved then
-            for k, value in pairs(saved) do Lighting[k] = value end
-            saved = nil
-        end
-    end
-    toggle(page, "Fullbright", "Terang total, tanpa bayangan dan kabut.", false, setBright)
-
-    section(page, "KAMERA & DUNIA", CYAN)
-    local cam, baseFov, baseGravity = workspace.CurrentCamera, workspace.CurrentCamera.FieldOfView, workspace.Gravity
-    slider(page, "Camera FOV", 40, 120, baseFov, function(v) cam.FieldOfView = v end)
-    slider(page, "Gravity", 20, 250, baseGravity, function(v) workspace.Gravity = v end)
-    table.insert(cleanups, function()
-        setNoclip(false); setBright(false)
-        cam.FieldOfView = baseFov; workspace.Gravity = baseGravity
-    end)
-end
-
-do -- PLUS: TOOLS
-    local page = pages.plus
-    section(page, "TOOLS TAMBAHAN", YEL)
-    local instant, holds = false, {}
-    local function quick(o)
-        if instant and o:IsA("ProximityPrompt") and holds[o] == nil then holds[o] = o.HoldDuration; o.HoldDuration = 0 end
-    end
-    local function setInstant(v)
-        instant = v
-        if v then for _, o in ipairs(workspace:GetDescendants()) do quick(o) end
-        else
-            for o, d in pairs(holds) do if o.Parent then o.HoldDuration = d end end
-            table.clear(holds)
-        end
-    end
-    connect(workspace.DescendantAdded, quick)
-    toggle(page, "Instant Interact", "Tombol tahan jadi langsung.", false, setInstant)
-
-    local floor
-    local function setAir(v)
-        if floor then floor:Destroy(); floor = nil end
-        local _, rp, hum = getChar()
-        if not (v and rp and hum) then return end
-        local drop = rp.Size.Y / 2 + (hum.RigType == Enum.HumanoidRigType.R15 and hum.HipHeight or 2)
-        local y = rp.Position.Y - drop - 0.5
-        floor = make("Part", { Anchored = true, Transparency = 0.7, Color = YEL, Size = Vector3.new(8, 1, 8),
-            CFrame = CFrame.new(rp.Position.X, y, rp.Position.Z) }, worldFolder)
-    end
-    connect(RunService.Heartbeat, function()
-        local _, rp = getChar()
-        if floor and rp then floor.CFrame = CFrame.new(rp.Position.X, floor.Position.Y, rp.Position.Z) end
-    end)
-    toggle(page, "Air Walk", "Jalan di udara di ketinggian sekarang.", false, setAir)
-
-    local materials = {}
-    local function setBoost(v)
-        if v then
-            for _, o in ipairs(workspace:GetDescendants()) do
-                if o:IsA("BasePart") and not o:IsA("Terrain") and not o:IsDescendantOf(worldFolder) then
-                    materials[o] = { o.Material, o.CastShadow }
-                    o.Material = Enum.Material.SmoothPlastic; o.CastShadow = false
-                end
-            end
-        else
-            for o, m in pairs(materials) do if o.Parent then o.Material, o.CastShadow = m[1], m[2] end end
-            table.clear(materials)
-        end
-    end
-    toggle(page, "FPS Boost", "Grafis polos biar lancar.", false, setBoost)
-
-    local watching = 0
-    local function spectate()
-        local others = {}
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= player and p.Character and p.Character:FindFirstChildOfClass("Humanoid") then table.insert(others, p) end
-        end
-        if #others == 0 then notify("Tidak ada player lain"); return end
-        watching = watching % #others + 1
-        workspace.CurrentCamera.CameraSubject = others[watching].Character:FindFirstChildOfClass("Humanoid")
-        notify("Spectate: " .. others[watching].Name)
-    end
-    local function unspectate()
-        local _, _, hum = getChar()
-        if hum then workspace.CurrentCamera.CameraSubject = hum end
-    end
-    buttons(page, { { "Spectate Next", CYAN, spectate }, { "Stop Spectate", WHITE, unspectate } })
-
-    local spot
-    buttons(page, {
-        { "Simpan Titik", CYAN, function()
-            local _, rp = getChar()
-            if rp then spot = rp.CFrame; notify("Titik disimpan") end
-        end },
-        { "Balik ke Titik", YEL, function()
-            local _, rp = getChar()
-            if rp and spot then moveRoot(rp, spot) else notify("Belum ada titik") end
-        end },
-    })
-    buttons(page, { { "Server Hop (cari server lain)", ORANGE, function()
-        task.spawn(function()
-            local body = httpGet("https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?limit=100")
-            local ok, data = pcall(function() return HttpService:JSONDecode(body) end)
-            local options = {}
-            for _, sv in ipairs(ok and type(data) == "table" and data.data or {}) do
-                if sv.id ~= game.JobId and (sv.playing or 0) < (sv.maxPlayers or 0) then table.insert(options, sv.id) end
-            end
-            if #options == 0 then notify("Server lain tidak ditemukan"); return end
-            local moved = pcall(function()
-                TeleportService:TeleportToPlaceInstance(game.PlaceId, options[math.random(#options)], player)
-            end)
-            if not moved then notify("Server hop gagal") end
-        end)
-    end } }, 36)
-
-    connect(player.CharacterAdded, function() if floor then floor:Destroy(); floor = nil end end)
-    table.insert(cleanups, function() setInstant(false); setAir(false); setBoost(false); unspectate() end)
-end
-
-do -- DASH & FREE CAM
-    local page = pages.plus
-    local busy = false
-    local function ghost(cf)
-        local g = make("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
-            Material = Enum.Material.Neon, Color = YEL, Transparency = 0.45, Size = Vector3.new(2, 5, 1), CFrame = cf }, worldFolder)
-        cenchTween(g, 0.4, { Transparency = 1, Size = Vector3.new(0.2, 6, 0.2) })
-        task.delay(0.45, function() g:Destroy() end)
-    end
-    local function dash()
-        local c, rp, hum = getChar()
-        if busy or not (rp and hum) or hum.Health <= 0 then return end
-        busy = true
-        local dir = hum.MoveDirection.Magnitude > 0.1 and hum.MoveDirection or rp.CFrame.LookVector
-        dir = Vector3.new(dir.X, 0, dir.Z).Unit
-        local params = RaycastParams.new()
-        params.FilterType = Enum.RaycastFilterType.Exclude
-        params.FilterDescendantsInstances = { c, worldFolder }
-        local hit = workspace:Raycast(rp.Position, dir * 26, params)
-        local dist = hit and hit.Instance.CanCollide and math.max(0, (hit.Position - rp.Position).Magnitude - 2) or 26
-        local a0 = make("Attachment", { Position = Vector3.new(0, 2, 0) }, rp)
-        local a1 = make("Attachment", { Position = Vector3.new(0, -2, 0) }, rp)
-        local trail = make("Trail", { Attachment0 = a0, Attachment1 = a1, Lifetime = 0.35, LightEmission = 1,
-            Color = ColorSequence.new(YEL, Color3.fromRGB(90, 220, 255)), Transparency = NumberSequence.new(0, 1) }, rp)
-        local cam = workspace.CurrentCamera
-        local fov = cam.FieldOfView
-        cenchTween(cam, 0.1, { FieldOfView = math.min(fov + 20, 120) })
-        for step = 1, 8 do
-            if not rp.Parent then break end
-            if step % 2 == 1 then ghost(rp.CFrame) end
-            moveRoot(rp, rp.CFrame + dir * (dist / 8))
-            RunService.Heartbeat:Wait()
-        end
-        cenchTween(cam, 0.3, { FieldOfView = fov })
-        task.wait(0.4)
-        trail:Destroy(); a0:Destroy(); a1:Destroy()
-        busy = false
-    end
-    local btn = button(gui, "DASH", YEL, function() task.spawn(dash) end,
-        { Size = UDim2.new(0, 68, 0, 68), Position = UDim2.new(1, -180, 1, -110), Visible = false, TextSize = 14 })
-    btn:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
-    make("UIGradient", { Rotation = 45, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(110, 110, 170)) }, btn)
-    section(page, "DASH & FREE CAM", CYAN)
-    toggle(page, "Tombol Dash", "Tombol DASH di layar.", false, function(v) btn.Visible = v end)
-
-    local on, look, yaw, pitch, pos, anchored = false, nil, 0, 0, Vector3.zero, nil
-    local up, down = 0, 0
-    local pad = make("Frame", { Size = UDim2.new(0, 64, 0, 132), Position = UDim2.new(1, -84, 0.5, -140),
-        BackgroundTransparency = 1, Visible = false }, gui)
-    local upBtn = button(pad, "UP", CYAN, nil, { Size = UDim2.new(1, 0, 0, 60) })
-    draggable(upBtn, function() up = 1 end, function() end, function() up = 0 end)
-    local downBtn = button(pad, "DOWN", CYAN, nil, { Size = UDim2.new(1, 0, 0, 60), Position = UDim2.new(0, 0, 0, 70) })
-    draggable(downBtn, function() down = 1 end, function() end, function() down = 0 end)
-    connect(UserInputService.InputBegan, function(input, processed)
-        if not on or processed then return end
-        local t = input.UserInputType
-        if t == Enum.UserInputType.MouseButton2 or (t == Enum.UserInputType.Touch
-            and input.Position.X > workspace.CurrentCamera.ViewportSize.X * 0.4) then look = input end
-    end)
-    connect(UserInputService.InputChanged, function(input)
-        if not (on and look) then return end
-        if input == look or (look.UserInputType == Enum.UserInputType.MouseButton2
-            and input.UserInputType == Enum.UserInputType.MouseMovement) then
-            yaw = yaw - input.Delta.X * 0.006
-            pitch = math.clamp(pitch - input.Delta.Y * 0.006, -1.4, 1.4)
-        end
-    end)
-    connect(UserInputService.InputEnded, function(input)
-        if look and (input == look or input.UserInputType == look.UserInputType and input.UserInputType ~= Enum.UserInputType.Touch) then look = nil end
-    end)
-    local function setCam(v)
-        local cam = workspace.CurrentCamera
-        local _, rp = getChar()
-        if v == on then return end
-        on = v; pad.Visible = v; look = nil; up, down = 0, 0
-        if v then
-            pos = cam.CFrame.Position
-            pitch, yaw = cam.CFrame:ToOrientation()
-            cam.CameraType = Enum.CameraType.Scriptable
-            if rp then anchored = rp; rp.Anchored = true end
-        else
-            cam.CameraType = Enum.CameraType.Custom
-            if anchored and anchored.Parent then anchored.Anchored = false end
-            anchored = nil
-        end
-    end
-    RunService:BindToRenderStep("CenchFreeCam", Enum.RenderPriority.Camera.Value + 2, function(dt)
-        if not on then return end
-        local _, _, hum = getChar()
-        local rot = CFrame.fromOrientation(pitch, yaw, 0)
-        local m, l, r = hum and hum.MoveDirection or Vector3.zero, rot.LookVector, rot.RightVector
-        local fwd, side = flyAxes(m.X, m.Z, l.X, l.Z, r.X, r.Z)
-        pos = pos + (l * fwd + r * side + Vector3.new(0, up - down, 0)) * 50 * dt
-        workspace.CurrentCamera.CFrame = rot + pos
-    end)
-    local setFree = toggle(page, "Free Cam", "Kamera bebas, karakter diam.", false, setCam)
-    connect(player.CharacterAdded, function() setFree(false, true); setCam(false) end)
-    table.insert(cleanups, function() setCam(false); RunService:UnbindFromRenderStep("CenchFreeCam") end)
-end
-
-do -- ANALISIS MAP
-    local window
-    local function close() if window then window:Destroy(); window = nil end end
-    table.insert(cleanups, close)
-    local KEYS = { "checkpoint", "stage", "submit", "sell", "claim", "shop", "finish", "reward", "coin", "spawn" }
-    cenchAnalyze = function()
-        close()
-        window = make("Frame", { Size = UDim2.new(0, 360, 0, 270), Position = UDim2.new(0.5, -180, 0.5, -135),
-            BackgroundColor3 = CREAM, Active = true, ZIndex = 97000 }, gui)
-        border(window); round(window, 14)
-        window:FindFirstChildOfClass("UIStroke").Color = YEL
-        label(window, { Size = UDim2.new(1, -50, 0, 30), Position = UDim2.new(0, 12, 0, 4), Text = "ANALISIS MAP",
-            Font = Enum.Font.GothamBlack, TextSize = 14 })
-        button(window, "X", RED, close, { Size = UDim2.new(0, 30, 0, 28), Position = UDim2.new(1, -38, 0, 5) })
-        local list = make("ScrollingFrame", { Size = UDim2.new(1, -16, 1, -44), Position = UDim2.new(0, 8, 0, 38),
-            BackgroundTransparency = 1, ScrollBarThickness = 4, CanvasSize = UDim2.new(0, 0, 0, 0),
-            AutomaticCanvasSize = Enum.AutomaticSize.Y, Active = true }, window)
-        make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, list)
-        local n = 0
-        local function row(text, target)
-            n = n + 1
-            local f = make("Frame", { Size = UDim2.new(1, -8, 0, 28), BackgroundColor3 = WHITE, LayoutOrder = n }, list)
-            border(f)
-            label(f, { Size = UDim2.new(1, -60, 1, 0), Position = UDim2.new(0, 8, 0, 0), Text = text, TextSize = 10,
-                TextTruncate = Enum.TextTruncate.AtEnd })
-            if target then
-                button(f, "TP", GREEN, function()
-                    local _, rp = getChar()
-                    if rp and target.Parent then moveRoot(rp, CFrame.new(target.Position + Vector3.new(0, 4, 0))) end
-                end, { Size = UDim2.new(0, 42, 0, 22), Position = UDim2.new(1, -46, 0, 3) })
-            end
-        end
-        local ls = player:FindFirstChild("leaderstats")
-        for _, v in ipairs(ls and ls:GetChildren() or {}) do
-            if v:IsA("ValueBase") then row("Data: " .. v.Name .. " = " .. tostring(v.Value)) end
-        end
-        local found, seen = 0, {}
-        for _, o in ipairs(workspace:GetDescendants()) do
-            if found >= 80 then break end
-            if o:IsA("ProximityPrompt") and o.Parent:IsA("BasePart") then
-                found = found + 1
-                row("Prompt: " .. (o.ActionText ~= "" and o.ActionText or o.Parent.Name), o.Parent)
-            elseif o:IsA("BasePart") and not o:IsDescendantOf(worldFolder) then
-                local name = o.Name:lower()
-                for _, k in ipairs(KEYS) do
-                    if name:find(k, 1, true) then
-                        if not seen[name] or seen[name] < 4 then
-                            seen[name] = (seen[name] or 0) + 1
-                            found = found + 1
-                            row("Area: " .. o.Name, o)
-                        end
-                        break
-                    end
-                end
-            end
-        end
-        if n == 0 then row("Tidak ada yang terdeteksi di map ini") end
-    end
-end
-
--- ============================================================
--- SURVIVAL / RECORD / FISHING / VISUAL / UTILITY / EXTRA / PLUS
--- (persis seperti file lo; lihat potongan sebelumnya di riwayat)
--- ============================================================
+-- SURVIVAL / RECORD / FISHING / VISUAL / UTILITY / EXTRA / PLUS pages
 do -- SURVIVAL
     local page = pages.survival
     section(page, "SPEED", YEL)
@@ -3111,7 +2518,7 @@ do -- UTILITY
     refresh()
 end
 
-do -- EXTRA (Music player)
+do -- EXTRA
     local page = pages.extra
     section(page, "MUSIC PLAYER", ORANGE)
     local now = card(page, 112, YEL)
@@ -3161,7 +2568,6 @@ do -- EXTRA (Music player)
         elseif t:match("^https?://") or t:match("^rbxassetid://") then playMusic({ title = "Direct link", urls = { t } })
         else notify("Paste an audio ID or link") end
     end, { Size = UDim2.new(0, 68, 0, 26), Position = UDim2.new(1, -76, 0, 39) })
-
     section(page, "RESULTS", CYAN)
     local results = listBox(page, 130)
     section(page, "MY PLAYLIST", PINK)
@@ -3190,7 +2596,6 @@ do -- EXTRA (Music player)
             table.remove(state.playlist, i); musicUI.refresh(); markDirty()
         end)
     end
-
     section(page, "IMPORT PLAYLIST", GREEN)
     local ic = card(page, 140, WHITE)
     local bulk = textBox(ic, "Tempel judul lagu, satu baris satu lagu...", { Size = UDim2.new(1, -16, 0, 96),
@@ -3214,12 +2619,327 @@ do -- EXTRA (Music player)
         local ok, raw = pcall(function() return getclipboard() end)
         if ok and type(raw) == "string" and raw ~= "" then import(raw) else notify("Clipboard tidak terbaca") end
     end, { Size = UDim2.new(0.5, -12, 0, 28), Position = UDim2.new(0.5, 4, 0, 106) })
-
     section(page, "MISC", YEL)
     musicUI.syncBar = toggle(page, "Dynamic Bar", "Show the music bar on screen.", true,
         function(v) musicUI.setBar(v) end)
     toggle(page, "Anti-AFK", "Prevents the idle kick.", true, function(v) state.antiAfk = v end)
     toggle(page, "Anti-Ragdoll", "Gets you up when ragdolled.", false, function(v) state.antiRagdoll = v end)
+end
+
+do -- PLUS
+    local page = pages.plus
+    section(page, "GERAK", PINK)
+    local noclip, changed = false, {}
+    local function setNoclip(v)
+        noclip = v
+        if not v then
+            for part in pairs(changed) do if part.Parent then part.CanCollide = true end end
+            table.clear(changed)
+        end
+    end
+    connect(RunService.Stepped, function()
+        local c = noclip and player.Character
+        if not c then return end
+        for _, part in ipairs(c:GetDescendants()) do
+            if part:IsA("BasePart") and part.CanCollide then changed[part] = true; part.CanCollide = false end
+        end
+    end)
+    toggle(page, "Noclip", "Tembus tembok dan objek.", false, setNoclip)
+    local infJump = false
+    connect(UserInputService.JumpRequest, function()
+        local _, _, hum = getChar()
+        if infJump and hum and hum.Health > 0 then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
+    end)
+    toggle(page, "Infinite Jump", "Lompat lagi di udara.", false, function(v) infJump = v end)
+    local tapTp = false
+    local function tapTeleport(pos)
+        local c, rp = getChar()
+        if not (tapTp and rp) then return end
+        local ray = workspace.CurrentCamera:ScreenPointToRay(pos.X, pos.Y)
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { c, worldFolder }
+        local hit = workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
+        if hit then moveRoot(rp, rp.CFrame.Rotation + hit.Position + Vector3.new(0, 4, 0)) end
+    end
+    connect(UserInputService.TouchTapInWorld, function(pos, processed) if not processed then tapTeleport(pos) end end)
+    connect(UserInputService.InputBegan, function(input, processed)
+        if not processed and input.UserInputType == Enum.UserInputType.MouseButton1 then tapTeleport(input.Position) end
+    end)
+    toggle(page, "Tap Teleport", "Ketuk tanah untuk pindah ke sana.", false, function(v) tapTp = v end)
+    local saved
+    local function setBright(v)
+        if v and not saved then
+            saved = { Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient,
+                Brightness = Lighting.Brightness, GlobalShadows = Lighting.GlobalShadows, FogEnd = Lighting.FogEnd }
+            Lighting.Ambient = Color3.new(1, 1, 1); Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
+            Lighting.Brightness = 2; Lighting.GlobalShadows = false; Lighting.FogEnd = 100000
+        elseif not v and saved then
+            for k, value in pairs(saved) do Lighting[k] = value end
+            saved = nil
+        end
+    end
+    toggle(page, "Fullbright", "Terang total, tanpa bayangan dan kabut.", false, setBright)
+    section(page, "KAMERA & DUNIA", CYAN)
+    local cam, baseFov, baseGravity = workspace.CurrentCamera, workspace.CurrentCamera.FieldOfView, workspace.Gravity
+    slider(page, "Camera FOV", 40, 120, baseFov, function(v) cam.FieldOfView = v end)
+    slider(page, "Gravity", 20, 250, baseGravity, function(v) workspace.Gravity = v end)
+    table.insert(cleanups, function()
+        setNoclip(false); setBright(false)
+        cam.FieldOfView = baseFov; workspace.Gravity = baseGravity
+    end)
+end
+
+do -- PLUS: TOOLS
+    local page = pages.plus
+    section(page, "TOOLS TAMBAHAN", YEL)
+    local instant, holds = false, {}
+    local function quick(o)
+        if instant and o:IsA("ProximityPrompt") and holds[o] == nil then holds[o] = o.HoldDuration; o.HoldDuration = 0 end
+    end
+    local function setInstant(v)
+        instant = v
+        if v then for _, o in ipairs(workspace:GetDescendants()) do quick(o) end
+        else
+            for o, d in pairs(holds) do if o.Parent then o.HoldDuration = d end end
+            table.clear(holds)
+        end
+    end
+    connect(workspace.DescendantAdded, quick)
+    toggle(page, "Instant Interact", "Tombol tahan jadi langsung.", false, setInstant)
+    local floor
+    local function setAir(v)
+        if floor then floor:Destroy(); floor = nil end
+        local _, rp, hum = getChar()
+        if not (v and rp and hum) then return end
+        local drop = rp.Size.Y / 2 + (hum.RigType == Enum.HumanoidRigType.R15 and hum.HipHeight or 2)
+        local y = rp.Position.Y - drop - 0.5
+        floor = make("Part", { Anchored = true, Transparency = 0.7, Color = YEL, Size = Vector3.new(8, 1, 8),
+            CFrame = CFrame.new(rp.Position.X, y, rp.Position.Z) }, worldFolder)
+    end
+    connect(RunService.Heartbeat, function()
+        local _, rp = getChar()
+        if floor and rp then floor.CFrame = CFrame.new(rp.Position.X, floor.Position.Y, rp.Position.Z) end
+    end)
+    toggle(page, "Air Walk", "Jalan di udara di ketinggian sekarang.", false, setAir)
+    local materials = {}
+    local function setBoost(v)
+        if v then
+            for _, o in ipairs(workspace:GetDescendants()) do
+                if o:IsA("BasePart") and not o:IsA("Terrain") and not o:IsDescendantOf(worldFolder) then
+                    materials[o] = { o.Material, o.CastShadow }
+                    o.Material = Enum.Material.SmoothPlastic; o.CastShadow = false
+                end
+            end
+        else
+            for o, m in pairs(materials) do if o.Parent then o.Material, o.CastShadow = m[1], m[2] end end
+            table.clear(materials)
+        end
+    end
+    toggle(page, "FPS Boost", "Grafis polos biar lancar.", false, setBoost)
+    local watching = 0
+    local function spectate()
+        local others = {}
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= player and p.Character and p.Character:FindFirstChildOfClass("Humanoid") then table.insert(others, p) end
+        end
+        if #others == 0 then notify("Tidak ada player lain"); return end
+        watching = watching % #others + 1
+        workspace.CurrentCamera.CameraSubject = others[watching].Character:FindFirstChildOfClass("Humanoid")
+        notify("Spectate: " .. others[watching].Name)
+    end
+    local function unspectate()
+        local _, _, hum = getChar()
+        if hum then workspace.CurrentCamera.CameraSubject = hum end
+    end
+    buttons(page, { { "Spectate Next", CYAN, spectate }, { "Stop Spectate", WHITE, unspectate } })
+    local spot
+    buttons(page, {
+        { "Simpan Titik", CYAN, function()
+            local _, rp = getChar()
+            if rp then spot = rp.CFrame; notify("Titik disimpan") end
+        end },
+        { "Balik ke Titik", YEL, function()
+            local _, rp = getChar()
+            if rp and spot then moveRoot(rp, spot) else notify("Belum ada titik") end
+        end },
+    })
+    buttons(page, { { "Server Hop", ORANGE, function()
+        task.spawn(function()
+            local body = httpGet("https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?limit=100")
+            local ok, data = pcall(function() return HttpService:JSONDecode(body) end)
+            local options = {}
+            for _, sv in ipairs(ok and type(data) == "table" and data.data or {}) do
+                if sv.id ~= game.JobId and (sv.playing or 0) < (sv.maxPlayers or 0) then table.insert(options, sv.id) end
+            end
+            if #options == 0 then notify("Server lain tidak ditemukan"); return end
+            local moved = pcall(function()
+                TeleportService:TeleportToPlaceInstance(game.PlaceId, options[math.random(#options)], player)
+            end)
+            if not moved then notify("Server hop gagal") end
+        end)
+    end } }, 36)
+    connect(player.CharacterAdded, function() if floor then floor:Destroy(); floor = nil end end)
+    table.insert(cleanups, function() setInstant(false); setAir(false); setBoost(false); unspectate() end)
+end
+
+do -- DASH & FREE CAM
+    local page = pages.plus
+    local busy = false
+    local function ghost(cf)
+        local g = make("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
+            Material = Enum.Material.Neon, Color = YEL, Transparency = 0.45, Size = Vector3.new(2, 5, 1), CFrame = cf }, worldFolder)
+        cenchTween(g, 0.4, { Transparency = 1, Size = Vector3.new(0.2, 6, 0.2) })
+        task.delay(0.45, function() g:Destroy() end)
+    end
+    local function dash()
+        local c, rp, hum = getChar()
+        if busy or not (rp and hum) or hum.Health <= 0 then return end
+        busy = true
+        local dir = hum.MoveDirection.Magnitude > 0.1 and hum.MoveDirection or rp.CFrame.LookVector
+        dir = Vector3.new(dir.X, 0, dir.Z).Unit
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { c, worldFolder }
+        local hit = workspace:Raycast(rp.Position, dir * 26, params)
+        local dist = hit and hit.Instance.CanCollide and math.max(0, (hit.Position - rp.Position).Magnitude - 2) or 26
+        local a0 = make("Attachment", { Position = Vector3.new(0, 2, 0) }, rp)
+        local a1 = make("Attachment", { Position = Vector3.new(0, -2, 0) }, rp)
+        local trail = make("Trail", { Attachment0 = a0, Attachment1 = a1, Lifetime = 0.35, LightEmission = 1,
+            Color = ColorSequence.new(YEL, Color3.fromRGB(90, 220, 255)), Transparency = NumberSequence.new(0, 1) }, rp)
+        local cam = workspace.CurrentCamera
+        local fov = cam.FieldOfView
+        cenchTween(cam, 0.1, { FieldOfView = math.min(fov + 20, 120) })
+        for step = 1, 8 do
+            if not rp.Parent then break end
+            if step % 2 == 1 then ghost(rp.CFrame) end
+            moveRoot(rp, rp.CFrame + dir * (dist / 8))
+            RunService.Heartbeat:Wait()
+        end
+        cenchTween(cam, 0.3, { FieldOfView = fov })
+        task.wait(0.4)
+        trail:Destroy(); a0:Destroy(); a1:Destroy()
+        busy = false
+    end
+    local btn = button(gui, "DASH", YEL, function() task.spawn(dash) end,
+        { Size = UDim2.new(0, 68, 0, 68), Position = UDim2.new(1, -180, 1, -110), Visible = false, TextSize = 14 })
+    btn:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
+    make("UIGradient", { Rotation = 45, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(110, 110, 170)) }, btn)
+    section(page, "DASH & FREE CAM", CYAN)
+    toggle(page, "Tombol Dash", "Tombol DASH di layar.", false, function(v) btn.Visible = v end)
+    local on, look, yaw, pitch, pos, anchored = false, nil, 0, 0, Vector3.zero, nil
+    local up, down = 0, 0
+    local pad = make("Frame", { Size = UDim2.new(0, 64, 0, 132), Position = UDim2.new(1, -84, 0.5, -140),
+        BackgroundTransparency = 1, Visible = false }, gui)
+    local upBtn = button(pad, "UP", CYAN, nil, { Size = UDim2.new(1, 0, 0, 60) })
+    draggable(upBtn, function() up = 1 end, function() end, function() up = 0 end)
+    local downBtn = button(pad, "DOWN", CYAN, nil, { Size = UDim2.new(1, 0, 0, 60), Position = UDim2.new(0, 0, 0, 70) })
+    draggable(downBtn, function() down = 1 end, function() end, function() down = 0 end)
+    connect(UserInputService.InputBegan, function(input, processed)
+        if not on or processed then return end
+        local t = input.UserInputType
+        if t == Enum.UserInputType.MouseButton2 or (t == Enum.UserInputType.Touch
+            and input.Position.X > workspace.CurrentCamera.ViewportSize.X * 0.4) then look = input end
+    end)
+    connect(UserInputService.InputChanged, function(input)
+        if not (on and look) then return end
+        if input == look or (look.UserInputType == Enum.UserInputType.MouseButton2
+            and input.UserInputType == Enum.UserInputType.MouseMovement) then
+            yaw = yaw - input.Delta.X * 0.006
+            pitch = math.clamp(pitch - input.Delta.Y * 0.006, -1.4, 1.4)
+        end
+    end)
+    connect(UserInputService.InputEnded, function(input)
+        if look and (input == look or input.UserInputType == look.UserInputType and input.UserInputType ~= Enum.UserInputType.Touch) then look = nil end
+    end)
+    local function setCam(v)
+        local cam = workspace.CurrentCamera
+        local _, rp = getChar()
+        if v == on then return end
+        on = v; pad.Visible = v; look = nil; up, down = 0, 0
+        if v then
+            pos = cam.CFrame.Position
+            pitch, yaw = cam.CFrame:ToOrientation()
+            cam.CameraType = Enum.CameraType.Scriptable
+            if rp then anchored = rp; rp.Anchored = true end
+        else
+            cam.CameraType = Enum.CameraType.Custom
+            if anchored and anchored.Parent then anchored.Anchored = false end
+            anchored = nil
+        end
+    end
+    RunService:BindToRenderStep("CenchFreeCam", Enum.RenderPriority.Camera.Value + 2, function(dt)
+        if not on then return end
+        local _, _, hum = getChar()
+        local rot = CFrame.fromOrientation(pitch, yaw, 0)
+        local m, l, r = hum and hum.MoveDirection or Vector3.zero, rot.LookVector, rot.RightVector
+        local fwd, side = flyAxes(m.X, m.Z, l.X, l.Z, r.X, r.Z)
+        pos = pos + (l * fwd + r * side + Vector3.new(0, up - down, 0)) * 50 * dt
+        workspace.CurrentCamera.CFrame = rot + pos
+    end)
+    local setFree = toggle(page, "Free Cam", "Kamera bebas, karakter diam.", false, setCam)
+    connect(player.CharacterAdded, function() setFree(false, true); setCam(false) end)
+    table.insert(cleanups, function() setCam(false); RunService:UnbindFromRenderStep("CenchFreeCam") end)
+end
+
+do -- ANALISIS MAP
+    local window
+    local function close() if window then window:Destroy(); window = nil end end
+    table.insert(cleanups, close)
+    local KEYS = { "checkpoint", "stage", "submit", "sell", "claim", "shop", "finish", "reward", "coin", "spawn" }
+    cenchAnalyze = function()
+        close()
+        window = make("Frame", { Size = UDim2.new(0, 360, 0, 270), Position = UDim2.new(0.5, -180, 0.5, -135),
+            BackgroundColor3 = CREAM, Active = true, ZIndex = 97000 }, gui)
+        border(window); round(window, 14)
+        window:FindFirstChildOfClass("UIStroke").Color = YEL
+        label(window, { Size = UDim2.new(1, -50, 0, 30), Position = UDim2.new(0, 12, 0, 4), Text = "ANALISIS MAP",
+            Font = Enum.Font.GothamBlack, TextSize = 14 })
+        button(window, "X", RED, close, { Size = UDim2.new(0, 30, 0, 28), Position = UDim2.new(1, -38, 0, 5) })
+        local list = make("ScrollingFrame", { Size = UDim2.new(1, -16, 1, -44), Position = UDim2.new(0, 8, 0, 38),
+            BackgroundTransparency = 1, ScrollBarThickness = 4, CanvasSize = UDim2.new(0, 0, 0, 0),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y, Active = true }, window)
+        make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+        local n = 0
+        local function row(text, target)
+            n = n + 1
+            local f = make("Frame", { Size = UDim2.new(1, -8, 0, 28), BackgroundColor3 = WHITE, LayoutOrder = n }, list)
+            border(f)
+            label(f, { Size = UDim2.new(1, -60, 1, 0), Position = UDim2.new(0, 8, 0, 0), Text = text, TextSize = 10,
+                TextTruncate = Enum.TextTruncate.AtEnd })
+            if target then
+                button(f, "TP", GREEN, function()
+                    local _, rp = getChar()
+                    if rp and target.Parent then moveRoot(rp, CFrame.new(target.Position + Vector3.new(0, 4, 0))) end
+                end, { Size = UDim2.new(0, 42, 0, 22), Position = UDim2.new(1, -46, 0, 3) })
+            end
+        end
+        local ls = player:FindFirstChild("leaderstats")
+        for _, v in ipairs(ls and ls:GetChildren() or {}) do
+            if v:IsA("ValueBase") then row("Data: " .. v.Name .. " = " .. tostring(v.Value)) end
+        end
+        local found, seen = 0, {}
+        for _, o in ipairs(workspace:GetDescendants()) do
+            if found >= 80 then break end
+            if o:IsA("ProximityPrompt") and o.Parent:IsA("BasePart") then
+                found = found + 1
+                row("Prompt: " .. (o.ActionText ~= "" and o.ActionText or o.Parent.Name), o.Parent)
+            elseif o:IsA("BasePart") and not o:IsDescendantOf(worldFolder) then
+                local name = o.Name:lower()
+                for _, k in ipairs(KEYS) do
+                    if name:find(k, 1, true) then
+                        if not seen[name] or seen[name] < 4 then
+                            seen[name] = (seen[name] or 0) + 1
+                            found = found + 1
+                            row("Area: " .. o.Name, o)
+                        end
+                        break
+                    end
+                end
+            end
+        end
+        if n == 0 then row("Tidak ada yang terdeteksi di map ini") end
+    end
 end
 
 do -- TOMBOL PINTAS
@@ -3261,9 +2981,9 @@ local function updateHomeStats()
     statTiles.paths.Text = tostring(autoWalkCount)
     statTiles.runs.Text = tostring(s.totalAutoWalk)
     local why
-    if fps < 30 then recommended, why = "MC Kentang", "low FPS, potato phone mode"
-    elseif fps < 50 then recommended, why = "Siang", "medium FPS, keep effects light"
-    else recommended, why = "Realis", "your FPS is high" end
+    if fps < 30 then recommended, why = "MC Kentang", "low FPS"
+    elseif fps < 50 then recommended, why = "Siang", "medium FPS"
+    else recommended, why = "Realis", "high FPS" end
     graphicsInfo.Text = "Current: " .. currentGraphic .. "\nRecommended: " .. recommended .. " (" .. why .. ")"
 end
 task.spawn(function()
@@ -3320,7 +3040,6 @@ do
         panel.Size = UDim2.new(0, math.clamp(sizeStart.X.Offset + d.X / k, 440, 760),
             0, math.clamp(sizeStart.Y.Offset + d.Y / k, 260, 620))
     end)
-
     local scalePick = panelScale.Scale
     local function pick(x)
         local rel = math.clamp((x - scaleSlider.AbsolutePosition.X) / math.max(scaleSlider.AbsoluteSize.X, 1), 0, 1)
@@ -3412,7 +3131,6 @@ env.CenchUnload = function()
     worldFolder:Destroy(); gui:Destroy(); notifyGui:Destroy()
 end
 
--- INIT
 selectTab("home")
 refreshSavedList()
 musicUI.refresh()
