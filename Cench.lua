@@ -1,6 +1,3 @@
-
-
-
 -- Cench Tools v27 | Dark Card UI | satu file, client-side (Delta / Codex)
 
 local Players = game:GetService("Players")
@@ -1580,145 +1577,406 @@ local function searchMusic(query)
 end
 
 -- ============================================================
--- FLING BRUTAL + TENDANG PLAYER LAIN (versi update)
--- Taruh SEBELUM "do -- SURVIVAL".
--- Karakter lo DIAM, player lain di radius yang kena.
+-- GRAFIS
 -- ============================================================
-do
-    local FLING_SPIN  = 300      -- rad/s putaran untuk PLAYER LAIN
-    local FLING_TIME  = 2.0      -- detik efek bertahan di player lain
-    local HIT_RADIUS  = 10       -- stud, radius kena player lain
-    local HIT_POWER   = 900      -- velocity yang dikirim ke player lain
-    local HIT_UP      = 200      -- lempar ke atas untuk player lain
-    local LOOP_DELAY  = 0.15     -- jeda antar tendang saat tombol ditahan
-
-    local active, thread = false, nil
-
-    local function getDir()
-        local _, rp, hum = getChar()
-        if not rp or not hum then return nil end
-        local d = hum.MoveDirection
-        if d.Magnitude < 0.05 then d = rp.CFrame.LookVector end
-        return Vector3.new(d.X, 0, d.Z).Unit
+local original = {
+    ClockTime = Lighting.ClockTime, Brightness = Lighting.Brightness, GlobalShadows = Lighting.GlobalShadows,
+    Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient,
+    ExposureCompensation = Lighting.ExposureCompensation,
+}
+local themeFx, hiddenFx, disabledFx = {}, {}, {}
+local PRESETS = {
+    { "Realis", "Afternoon light, shadows and soft bloom. For strong phones.", 15, 2.5, true, { 255, 250, 245 }, 0.15, 0.30, 0.25 },
+    { "MC Kentang", "No shadows, no particles. Best for low-end phones.", 12, 1.5, false, { 255, 255, 255 }, -0.2, 0.1, 0 },
+    { "Sakura", "Pink mood with glowing bloom. Medium to strong phones.", 14, 2, true, { 255, 190, 210 }, 0.1, 0.3, 0.7 },
+    { "Senja", "Golden sunset with sun rays.", 17.6, 2.2, true, { 255, 214, 180 }, 0.18, 0.32, 0.45 },
+    { "Malam", "Blue night. Darker view.", 0, 2, true, { 150, 170, 255 }, 0, 0.25, 0.2 },
+    { "Pagi", "Soft morning light.", 7, 2, true, { 255, 240, 220 }, 0.05, 0.25, 0.2 },
+    { "Siang", "Bright clear noon, rich color.", 13.2, 2.6, true, { 255, 253, 248 }, 0.16, 0.24, 0.2 },
+}
+local function resetGraphics()
+    if #themeFx == 0 then return end
+    for _, fx in ipairs(themeFx) do fx:Destroy() end
+    themeFx = {}
+    for obj, parent in pairs(hiddenFx) do pcall(function() obj.Parent = parent end) end
+    hiddenFx = {}
+    for obj in pairs(disabledFx) do pcall(function() obj.Enabled = true end) end
+    disabledFx = {}
+    for k, v in pairs(original) do Lighting[k] = v end
+end
+local function disableFx(obj)
+    if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Smoke") or obj:IsA("Fire")
+        or obj:IsA("Sparkles") or obj:IsA("PostEffect") then
+        if obj.Enabled then disabledFx[obj] = true; obj.Enabled = false end
     end
+end
+local setThemeStatus = {}
+local function applyTheme(name)
+    local p
+    for _, q in ipairs(PRESETS) do if q[1] == name then p = q end end
+    resetGraphics()
+    if p then
+        for _, o in ipairs(Lighting:GetChildren()) do
+            if o:IsA("Atmosphere") then hiddenFx[o] = Lighting; o.Parent = nil
+            elseif o:IsA("PostEffect") then disableFx(o) end
+        end
+        Lighting.ClockTime = p[3]; Lighting.Brightness = p[4]; Lighting.GlobalShadows = p[5]
+        local tint = Color3.fromRGB(p[6][1], p[6][2], p[6][3])
+        local cc = make("ColorCorrectionEffect", { TintColor = tint, Saturation = p[7],
+            Contrast = name == "Realis" and 0.18 or 0 }, Lighting)
+        local atmo = make("Atmosphere", { Density = p[8] }, Lighting)
+        if name == "Sakura" then atmo.Color = tint end
+        local bloom = make("BloomEffect", { Intensity = p[9] }, Lighting)
+        themeFx = { cc, atmo, bloom }
+        if name == "Senja" then
+            cc.Contrast = 0.12
+            atmo.Color = Color3.fromRGB(255, 190, 140); atmo.Decay = Color3.fromRGB(190, 90, 70)
+            atmo.Haze = 1.8; atmo.Glare = 0.6
+            Lighting.OutdoorAmbient = Color3.fromRGB(150, 110, 100)
+            Lighting.Ambient = Color3.fromRGB(90, 65, 70)
+            table.insert(themeFx, make("SunRaysEffect", { Intensity = 0.14, Spread = 0.8 }, Lighting))
+        elseif name == "Siang" then
+            cc.Contrast = 0.14
+            atmo.Color = Color3.fromRGB(199, 220, 255); atmo.Decay = Color3.fromRGB(106, 140, 190)
+            atmo.Haze = 0.6; atmo.Glare = 0.1
+            Lighting.OutdoorAmbient = Color3.fromRGB(140, 145, 155)
+            Lighting.ExposureCompensation = 0.05
+            table.insert(themeFx, make("SunRaysEffect", { Intensity = 0.05, Spread = 0.6 }, Lighting))
+        end
+        if name == "MC Kentang" then
+            bloom.Enabled = false
+            for _, o in ipairs(workspace:GetDescendants()) do
+                if not o:IsDescendantOf(worldFolder) then disableFx(o) end
+            end
+        end
+    end
+    for _, fn in ipairs(setThemeStatus) do fn(name) end
+    notify("Graphics: " .. name)
+end
 
-    local function hitOthers(center, dir)
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= player and p.Character then
-                local prp = p.Character:FindFirstChild("HumanoidRootPart")
-                local phum = p.Character:FindFirstChildOfClass("Humanoid")
-                if prp and phum and phum.Health > 0 and (prp.Position - center).Magnitude <= HIT_RADIUS then
-                    -- cara 1: BodyVelocity
-                    local bv = Instance.new("BodyVelocity")
-                    bv.Name = "Cench_HitVel"
-                    bv.MaxForce = Vector3.new(math.huge, math.huge, math.huge)
-                    bv.Velocity = dir * HIT_POWER + Vector3.new(0, HIT_UP, 0)
-                    bv.Parent = prp
-                    -- cara 2: AssemblyLinearVelocity langsung
-                    pcall(function()
-                        prp.AssemblyLinearVelocity = dir * HIT_POWER + Vector3.new(0, HIT_UP, 0)
-                        prp.AssemblyAngularVelocity = Vector3.new(
-                            math.random(-FLING_SPIN, FLING_SPIN),
-                            math.random(-FLING_SPIN, FLING_SPIN),
-                            math.random(-FLING_SPIN, FLING_SPIN))
-                    end)
-                    -- cara 3: BodyAngularVelocity spin
-                    local bav = Instance.new("BodyAngularVelocity")
-                    bav.Name = "Cench_HitSpin"
-                    bav.MaxTorque = Vector3.new(math.huge, math.huge, math.huge)
-                    bav.AngularVelocity = Vector3.new(
-                        math.random(-FLING_SPIN, FLING_SPIN),
-                        math.random(-FLING_SPIN, FLING_SPIN),
-                        math.random(-FLING_SPIN, FLING_SPIN))
-                    bav.Parent = prp
-                    task.delay(FLING_TIME, function()
-                        if bv.Parent then bv:Destroy() end
-                        if bav.Parent then bav:Destroy() end
-                    end)
+-- ============================================================
+-- BACKUP
+-- ============================================================
+local function encVec(v) if v then return { x = v.X, y = v.Y, z = v.Z } end return nil end
+local function num(n) return type(n) == "number" and n == n and math.abs(n) < 1e7 end
+local function decVec(t)
+    if type(t) == "table" and num(t.x) and num(t.y) and num(t.z) then return Vector3.new(t.x, t.y, t.z) end
+    return nil
+end
+local function encCFMap(map)
+    local out = {}
+    for i, cf in pairs(map) do out[tostring(i)] = { pos = encVec(cf.Position), look = encVec(cf.LookVector) } end
+    return out
+end
+local function decCFMap(t)
+    local out = {}
+    if type(t) ~= "table" then return out end
+    for k, v in pairs(t) do
+        local i = tonumber(k)
+        local pos = type(v) == "table" and decVec(v.pos)
+        if i and i >= 1 and i <= CFG.MAX_CP and pos then
+            out[i] = CFrame.lookAt(pos, pos + (decVec(v.look) or Vector3.new(0, 0, -1)))
+        end
+    end
+    return out
+end
+local function serializeData()
+    local saved = {}
+    for name, data in pairs(state.saved) do
+        local frames = {}
+        for _, f in ipairs(data.frames) do
+            table.insert(frames, { pos = encVec(f.pos), look = encVec(f.look), jumped = f.jumped, time = f.time })
+        end
+        saved[name] = { type = data.type, target = data.target, order = data.order, frames = frames }
+    end
+    local jumps = {}
+    for i, v in pairs(state.cpRequireJump) do jumps[tostring(i)] = v end
+    local stats = table.clone(state.stats); stats.startTime = nil
+    return { saved = saved, playlist = state.playlist, cpPositions = encCFMap(state.cpPositions),
+        cpSafePos = encCFMap(state.cpSafePos), cpRequireJump = jumps, stats = stats }
+end
+local function restoreText(raw)
+    local ok, data = pcall(function() return HttpService:JSONDecode(raw) end)
+    if not ok or type(data) ~= "table" or type(data.saved) ~= "table" then notify("Invalid backup data"); return false end
+    local saved = {}
+    for name, d in pairs(data.saved) do
+        if type(d) == "table" and type(d.frames) == "table" then
+            local frames = {}
+            for _, f in ipairs(d.frames) do
+                local pos = type(f) == "table" and decVec(f.pos)
+                if pos and num(f.time) then
+                    table.insert(frames, { pos = pos, look = decVec(f.look), jumped = f.jumped == true, time = f.time })
                 end
             end
+            saved[tostring(name)] = { type = d.type == "normal" and "normal" or "autowalk", target = d.target,
+                order = num(d.order) and d.order or 0, frames = frames }
         end
     end
-
-    local function doFlingOnce()
-        local _, rp, hum = getChar()
-        if not (rp and hum) or hum.Health <= 0 then return end
-        local dir = getDir()
-        if not dir then return end
-        -- Cuma nendang player lain. Karakter lo sendiri gak dikasih apa-apa.
-        hitOthers(rp.Position, dir)
-        -- Ring neon di tanah sekitar lo (efek tendangan)
-        local ring = Instance.new("Part")
-        ring.Shape = Enum.PartType.Cylinder
-        ring.Anchored = true
-        ring.CanCollide = false
-        ring.CanTouch = false
-        ring.CanQuery = false
-        ring.CastShadow = false
-        ring.Material = Enum.Material.Neon
-        ring.Color = Color3.fromRGB(255, 60, 160)
-        ring.Transparency = 0.4
-        ring.Size = Vector3.new(0.2, 6, 6)
-        ring.CFrame = CFrame.new(rp.Position - Vector3.new(0, 2.5, 0)) * CFrame.Angles(0, 0, math.rad(90))
-        ring.Parent = workspace.CurrentCamera
-        game:GetService("TweenService"):Create(ring, TweenInfo.new(0.4), {
-            Size = Vector3.new(0.2, HIT_RADIUS * 2, HIT_RADIUS * 2),
-            Transparency = 1,
-        }):Play()
-        game:GetService("Debris"):AddItem(ring, 0.5)
+    state.saved = saved
+    state.playlist = {}
+    for _, item in ipairs(type(data.playlist) == "table" and data.playlist or {}) do
+        if type(item) == "table" and type(item.title) == "string" and type(item.urls) == "table" then
+            table.insert(state.playlist, item)
+        end
     end
+    state.cpPositions = decCFMap(data.cpPositions); state.cpSafePos = decCFMap(data.cpSafePos)
+    state.cpRequireJump = {}
+    for k, v in pairs(type(data.cpRequireJump) == "table" and data.cpRequireJump or {}) do
+        if tonumber(k) then state.cpRequireJump[tonumber(k)] = v == true end
+    end
+    for k, v in pairs(type(data.stats) == "table" and data.stats or {}) do
+        if k ~= "startTime" and state.stats[k] ~= nil and num(v) then state.stats[k] = v end
+    end
+    state.currentCP = getHighestCP(); state.lastCPReached = 0
+    refreshCPButtons(); refreshSavedList(); musicUI.refresh()
+    markDirty()
+    notify("Backup restored")
+    return true
+end
 
-    local btn = Instance.new("TextButton")
-    btn.Name = "CenchFlingBtn"
-    btn.Size = UDim2.new(0, 78, 0, 78)
-    btn.Position = UDim2.new(1, -110, 1, -210)
-    btn.BackgroundColor3 = Color3.fromRGB(120, 30, 40)
-    btn.Text = "TENDANG"
-    btn.TextColor3 = Color3.fromRGB(236, 236, 244)
-    btn.Font = Enum.Font.GothamBlack
-    btn.TextSize = 13
-    btn.AutoButtonColor = false
-    btn.ZIndex = 99998
-    btn.Parent = gui
-    local cr = Instance.new("UICorner", btn); cr.CornerRadius = UDim.new(1, 0)
-    local st = Instance.new("UIStroke", btn)
-    st.Color = Color3.fromRGB(255, 60, 160); st.Thickness = 2
+-- ============================================================
+-- PAGES
+-- ============================================================
+local home = pages.home
+local hello = infoCard(home, "", 44, ORANGE)
+hello.Text = "HI, " .. player.DisplayName:upper() .. "!\nTap C to open or close. Drag the header to move."
+hello.Font = Enum.Font.GothamBlack
+section(home, "DASHBOARD", YEL)
+local statsText = infoCard(home, "Loading...", 100, WHITE)
+local deviceText = infoCard(home, "", 58, CYAN)
 
-    btn.InputBegan:Connect(function(input)
-        local t = input.UserInputType
-        if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
-            if not active then
-                active = true
-                thread = task.spawn(function()
-                    while active and alive do
-                        doFlingOnce()
-                        task.wait(LOOP_DELAY)
-                    end
-                end)
+section(home, "PICK YOUR GRAPHICS", PINK)
+local graphicsInfo = infoCard(home, "Current: Game default. Measuring FPS...", 72, WHITE)
+local recommended = "MC Kentang"
+for i = 1, #PRESETS, 2 do
+    local row = {}
+    for j = i, math.min(i + 1, #PRESETS) do
+        local name = PRESETS[j][1]
+        table.insert(row, { name, j == 2 and GREEN or YEL, function() applyTheme(name) end })
+    end
+    if i == #PRESETS then table.insert(row, { "Game default", WHITE, function() applyTheme("Game default") end }) end
+    buttons(home, row)
+end
+buttons(home, { { "USE RECOMMENDED", ORANGE, function() applyTheme(recommended) end } })
+local currentGraphic, fps = "Game default", 0
+table.insert(setThemeStatus, function(name) currentGraphic = name; markDirty() end)
+
+section(home, "MENU BUTTON", PINK)
+local setBtnSize = slider(home, "Button size", 36, 100, state.btnSize,
+    function(v) state.btnSize = v; applyMenuButton(); markDirty() end)
+local setBtnHidden = toggle(home, "Hide Button", "Invisible and locked in place. Tap the spot to open.", false,
+    function(v) state.btnHidden = v; applyMenuButton(); markDirty() end)
+
+section(home, "AUTO RESPAWN")
+toggle(home, "Auto Respawn", "Teleport back when you fall below Y -50.", true, function(v) state.autoRespawn = v end)
+toggle(home, "Respawn to Highest CP", "Uses your highest saved checkpoint.", true, function(v) state.respawnToHighestCP = v end)
+
+section(home, "BACKUP / RESTORE")
+buttons(home, {
+    { "Copy Backup", CYAN, function()
+        local ok, text = pcall(function() return HttpService:JSONEncode(serializeData()) end)
+        notify((ok and copyText(text)) and "Backup copied" or "Clipboard not available")
+    end },
+    { "Restore Backup", GREEN, function()
+        local ok, raw = pcall(function() return getclipboard() end)
+        if ok and type(raw) == "string" and raw ~= "" then restoreText(raw)
+        else notify("Cannot read clipboard, use Load GitHub") end
+    end },
+    { "Load GitHub", PINK, function()
+        task.spawn(function()
+            local body = httpGet(CFG.BACKUP_URL .. "?t=" .. os.time())
+            if body then restoreText(body) else notify("Download failed") end
+        end)
+    end },
+}, 36)
+
+section(home, "TOP ANTI FALL")
+infoCard(home, "Fewest falls first. Tap your name for AutoWalk, tap others to teleport.", 34, WHITE)
+local topList = listBox(home, 130)
+local function refreshTopAntiJatuh()
+    clearList(topList)
+    local list = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        table.insert(list, { name = p.Name, falls = state.playerFalls[p.Name] or 0 })
+    end
+    table.sort(list, function(a, b)
+        if a.falls == b.falls then return a.name < b.name end
+        return a.falls < b.falls
+    end)
+    for i, item in ipairs(list) do
+        button(topList, "#" .. i .. "  " .. item.name .. "  (falls: " .. item.falls .. ")",
+            item.name == player.Name and GREEN or WHITE, function()
+                if item.name ~= player.Name then teleportToPlayer(item.name)
+                elseif state.autoWalkDefaultActive then stopAutoWalkDefault()
+                else startAutoWalkDefault() end
+            end, { Size = UDim2.new(1, 0, 0, 24), LayoutOrder = i, TextSize = 9 })
+    end
+end
+
+do -- BANNER: cari PNG di repo (nama berisi "banner" diutamakan)
+    task.spawn(function()
+        if not (writefile and customAsset) then return end
+        local body = httpGet("https://api.github.com/repos/VRSGFXWEB/sc-cench/contents")
+        local ok, list = pcall(function() return HttpService:JSONDecode(body) end)
+        if not ok or type(list) ~= "table" then notify("Banner: cannot read the GitHub repo"); return end
+        local pick
+        for _, f in ipairs(list) do
+            local n = type(f) == "table" and type(f.name) == "string" and f.name:lower() or ""
+            if n:sub(-4) == ".png" and n ~= "sakura.png" and n ~= "bg.png" then
+                if n:find("banner") then pick = f; break end
+                pick = pick or f
             end
         end
-    end)
-    btn.InputEnded:Connect(function(input)
-        local t = input.UserInputType
-        if t == Enum.UserInputType.MouseButton1 or t == Enum.UserInputType.Touch then
-            active = false
-            if thread then task.cancel(thread); thread = nil end
-        end
-    end)
-
-    table.insert(cleanups, function()
-        active = false
-        if thread then task.cancel(thread); thread = nil end
-        if btn and btn.Parent then btn:Destroy() end
-        local _, rp = getChar()
-        if rp then
-            for _, n in ipairs({ "Cench_FlingVel", "Cench_FlingSpin" }) do
-                local o = rp:FindFirstChild(n)
-                if o then o:Destroy() end
-            end
-        end
+        if not pick then notify("Banner: no PNG found in the repo"); return end
+        local data = httpGet(pick.download_url)
+        if not data or fileKind(data) ~= "png" then notify("Banner download failed"); return end
+        local id = toAsset(data, "cench_banner.png")
+        if not id or not alive then return end
+        local c = card(pages.home, 140, WHITE)
+        c.Parent.LayoutOrder = -1
+        local img = make("ImageLabel", { Size = UDim2.new(1, -8, 1, -8), Position = UDim2.new(0, 4, 0, 4),
+            BackgroundTransparency = 1, Image = id, ScaleType = Enum.ScaleType.Fit, ImageTransparency = 1 }, c)
+        cenchTween(img, 0.6, { ImageTransparency = 0 })
+        img.Size = UDim2.new(1, 0, 1, 0); img.Position = UDim2.new()
+        img.ScaleType = Enum.ScaleType.Crop; round(img, 18); round(c, 18)
+        label(img, { Size = UDim2.new(1, -24, 0, 24), Position = UDim2.new(0, 14, 1, -30), Text = "CENCHHUB",
+            Font = Enum.Font.GothamBlack, TextSize = 18, TextStrokeTransparency = 0.3 })
+        notify("Banner: " .. pick.name)
     end)
 end
+
+do -- HIDE: posisi yang terkirim ke server digeser jauh ke atas, di layar sendiri tetap
+    local OFFSET = Vector3.new(0, 5000, 0)
+    local realCF, movedRoot = nil, nil
+    local function restore()
+        if movedRoot and movedRoot.Parent then movedRoot.CFrame = realCF end
+        movedRoot = nil
+    end
+    connect(RunService.Heartbeat, function()
+        if not state.hidden then return end
+        local _, rp = getChar()
+        if rp and not movedRoot then
+            realCF, movedRoot = rp.CFrame, rp
+            rp.CFrame = realCF + OFFSET
+        end
+    end)
+    RunService:BindToRenderStep("CenchHide", Enum.RenderPriority.First.Value, restore)
+    connect(RunService.Stepped, restore)
+    table.insert(cleanups, function()
+        state.hidden = false
+        RunService:UnbindFromRenderStep("CenchHide")
+        restore()
+    end)
+    section(pages.survival, "HIDE CHARACTER", PINK)
+    local setHide = toggle(pages.survival, "Hide Me", "Others see you far above. Experimental.", false, function(v)
+        state.hidden = v
+        if not v then restore() end
+        notify(v and "Hide ON" or "Hide OFF")
+    end)
+    connect(player.CharacterAdded, function() state.hidden = false; movedRoot = nil; setHide(false, true) end)
+end
+
+do -- GAYA: tombol SPIN tunggal, efek visual lokal, tidak mendorong pemain lain
+    local SPIN_SPEED = 30 -- radian per detik
+    local BOOM_EVERY = 0.35
+    local on, angle, lastBoom, fx = false, 0, 0, {}
+    local TweenService = game:GetService("TweenService")
+    local btn = make("TextButton", { Size = UDim2.new(0, 76, 0, 76), Position = UDim2.new(1, -190, 0.5, -20),
+        BackgroundColor3 = Color3.fromRGB(10, 10, 12), TextColor3 = Color3.new(1, 1, 1),
+        Text = "TENDANG", TextSize = 12, Font = Enum.Font.GothamBlack, AutoButtonColor = false,
+        Visible = false, ZIndex = 20 }, gui)
+    make("UICorner", { CornerRadius = UDim.new(1, 0) }, btn)
+    local stroke = make("UIStroke", { Thickness = 3, Color = Color3.fromRGB(255, 60, 160),
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, btn)
+
+    local function joint()
+        local char = player.Character
+        if not char then return nil end
+        for _, j in ipairs(char:GetDescendants()) do
+            if (j:IsA("Motor6D") or j.ClassName == "AnimationConstraint")
+                and (j.Name == "Root" or j.Name == "RootJoint") then return j end
+        end
+        return nil
+    end
+
+    local function boom(pos, size)
+        local p = make("Part", { Shape = Enum.PartType.Cylinder, Anchored = true, CanCollide = false,
+            CanTouch = false, CanQuery = false, CastShadow = false, Material = Enum.Material.Neon,
+            Color = Color3.fromHSV((os.clock() * 0.7) % 1, 0.8, 1), Transparency = 0.35,
+            Size = Vector3.new(0.2, 2, 2), CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90)) },
+            workspace.CurrentCamera)
+        TweenService:Create(p, TweenInfo.new(0.45), { Size = Vector3.new(0.2, size, size), Transparency = 1 }):Play()
+        game:GetService("Debris"):AddItem(p, 0.5)
+    end
+
+    local function stop()
+        on = false
+        btn.Text = "TENDANG"
+        for _, o in ipairs(fx) do o:Destroy() end
+        fx = {}
+        local j = joint()
+        if j then j.Transform = CFrame.new() end
+        local _, _, hum = getChar()
+        if hum then hum.CameraOffset = Vector3.new() end
+    end
+
+    local function start()
+        local _, rp, hum = getChar()
+        if not (rp and hum) or hum.Health <= 0 then return end
+        on = true
+        btn.Text = "STOP"
+        local a0 = make("Attachment", { Position = Vector3.new(0, 2, 0) }, rp)
+        local a1 = make("Attachment", { Position = Vector3.new(0, -2.5, 0) }, rp)
+        local trail = make("Trail", { Attachment0 = a0, Attachment1 = a1, Lifetime = 0.5, LightEmission = 1,
+            Color = ColorSequence.new(Color3.fromRGB(255, 60, 160), Color3.fromRGB(60, 220, 255)),
+            Transparency = NumberSequence.new(0, 1) }, rp)
+        local sparks = make("ParticleEmitter", { Rate = 120, Lifetime = NumberRange.new(0.3, 0.7),
+            Speed = NumberRange.new(14, 26), SpreadAngle = Vector2.new(180, 180), LightEmission = 1,
+            Size = NumberSequence.new(1.2, 0),
+            Color = ColorSequence.new(Color3.fromRGB(255, 200, 40), Color3.fromRGB(255, 40, 80)) }, rp)
+        fx = { a0, a1, trail, sparks }
+        boom(rp.Position - Vector3.new(0, 2.5, 0), 40)
+    end
+
+    local startPos, moved = nil, false
+    draggable(btn, function() startPos = btn.Position; moved = false end, function(d)
+        if d.Magnitude > 8 then moved = true end
+        if moved then
+            btn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+        end
+    end)
+    connect(btn.MouseButton1Click, function()
+        if moved then moved = false; return end
+        if on then stop() else start() end
+    end)
+
+    connect(RunService.Stepped, function(_, dt)
+        if not on then return end
+        local _, rp, hum = getChar()
+        if not (rp and hum) or hum.Health <= 0 then stop(); return end
+        angle = (angle + SPIN_SPEED * dt) % (math.pi * 2)
+        stroke.Color = Color3.fromHSV((os.clock() * 0.7) % 1, 0.8, 1)
+        local j = joint()
+        if j then
+            -- hanya visual: badan muter, root tetap, jadi analog normal
+            if j.Name == "RootJoint" then j.Transform = CFrame.Angles(0, 0, angle)
+            else j.Transform = CFrame.Angles(0, angle, 0) end
+        end
+        hum.CameraOffset = Vector3.new(math.random(-10, 10) / 60, math.random(-10, 10) / 60, 0)
+        if os.clock() - lastBoom > BOOM_EVERY then
+            lastBoom = os.clock()
+            boom(rp.Position - Vector3.new(0, 2.5, 0), 24)
+        end
+    end)
+    connect(player.CharacterAdded, stop)
+    table.insert(cleanups, stop)
+    section(pages.survival, "⚔ MENU SENJATA", PINK)
+    make("UIGradient", { Rotation = 45, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(255, 90, 160)) }, btn)
+    infoCard(pages.survival, "🦵 TENDANG: tombol bulat, bisa digeser. Gaya visual, gak kena pemain lain.", 34, WHITE)
+    toggle(pages.survival, "Tombol Tendang", "Muter + efek neon.", false,
+        function(v) btn.Visible = v; if not v then stop() end end)
+end
+
 do -- SURVIVAL
     local page = pages.survival
     section(page, "SPEED", YEL)
