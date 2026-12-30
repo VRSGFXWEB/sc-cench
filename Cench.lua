@@ -781,12 +781,30 @@ connect(RunService.Stepped, function()
     if not state.kickImmuneEnabled then return end
     for _, p in ipairs(Players:GetPlayers()) do
         if p ~= player and p.Character then
-            for _, part in ipairs(p.Character:GetChildren()) do
+            for _, part in ipairs(p.Character:GetDescendants()) do
                 if part:IsA("BasePart") then part.CanCollide = false end
             end
         end
     end
 end)
+
+-- Kalau tetap terlempar (kecepatan tidak wajar), kembalikan ke posisi aman terakhir
+do
+    local MAX_LINEAR, MAX_UP, MAX_ANGULAR = 300, 500, 40
+    local lastGood, lastRoot
+    connect(RunService.Heartbeat, function()
+        local _, rp = getChar()
+        if not (state.kickImmuneEnabled and rp) or state.flyEnabled or state.hidden then lastGood = nil; return end
+        if rp ~= lastRoot then lastRoot, lastGood = rp, nil end
+        local v = rp.AssemblyLinearVelocity
+        local flung = Vector3.new(v.X, 0, v.Z).Magnitude > MAX_LINEAR or v.Y > MAX_UP
+            or rp.AssemblyAngularVelocity.Magnitude > MAX_ANGULAR
+        if not flung then lastGood = rp.CFrame; return end
+        rp.AssemblyAngularVelocity = Vector3.zero
+        rp.AssemblyLinearVelocity = Vector3.zero
+        if lastGood then rp.CFrame = lastGood end
+    end)
+end
 
 -- ANTI AFK
 local function antiAfkClick()
@@ -1731,34 +1749,180 @@ end
 -- PAGES
 -- ============================================================
 local home = pages.home
-local hello = infoCard(home, "", 44, ORANGE)
-hello.Text = "HI, " .. player.DisplayName:upper() .. "!\nTap C to open or close. Drag the header to move."
-hello.Font = Enum.Font.GothamBlack
+local statTiles = {}
+do -- KARTU PROFIL
+    local c = card(home, 64, Color3.new(1, 1, 1))
+    make("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(104, 76, 214), Color3.fromRGB(34, 30, 58)) }, c)
+    local avatar = make("ImageLabel", { Size = UDim2.new(0, 48, 0, 48), Position = UDim2.new(0, 8, 0, 8),
+        BackgroundColor3 = CREAM }, c)
+    round(avatar, 24)
+    make("UIStroke", { Color = YEL, Thickness = 2 }, avatar)
+    label(c, { Size = UDim2.new(1, -74, 0, 22), Position = UDim2.new(0, 66, 0, 10), Text = "Hi, " .. player.DisplayName,
+        Font = Enum.Font.GothamBlack, TextSize = 16, TextWrapped = false, TextTruncate = Enum.TextTruncate.AtEnd })
+    label(c, { Size = UDim2.new(1, -74, 0, 22), Position = UDim2.new(0, 66, 0, 33),
+        Text = "Tap C to open or close. Drag the header to move.", TextSize = 9 })
+    task.spawn(function()
+        local ok, image = pcall(function()
+            return Players:GetUserThumbnailAsync(player.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+        end)
+        if ok and avatar.Parent then avatar.Image = image end
+    end)
+end
 section(home, "DASHBOARD", YEL)
-local statsText = infoCard(home, "Loading...", 100, WHITE)
-local deviceText = infoCard(home, "", 58, CYAN)
-
-section(home, "PICK YOUR GRAPHICS", PINK)
-local graphicsInfo = infoCard(home, "Current: Game default. Measuring FPS...", 72, WHITE)
-local recommended = "MC Kentang"
-for i = 1, #PRESETS, 2 do
-    local row = {}
-    for j = i, math.min(i + 1, #PRESETS) do
-        local name = PRESETS[j][1]
-        table.insert(row, { name, j == 2 and GREEN or YEL, function() applyTheme(name) end })
+for _, defs in ipairs({
+    { { "fps", "FPS" }, { "ping", "PING" }, { "players", "PLAYERS" }, { "time", "PLAYTIME" } },
+    { { "cp", "TOP CP" }, { "falls", "FALLS" }, { "paths", "PATHS" }, { "runs", "WALK RUNS" } },
+}) do
+    order = order + 1
+    local row = make("Frame", { Size = UDim2.new(1, 0, 0, 48), BackgroundTransparency = 1, LayoutOrder = order }, home)
+    for i, d in ipairs(defs) do
+        local tile = make("Frame", { Size = UDim2.new(0.25, -5, 0, 46), Position = UDim2.new((i - 1) * 0.25, i > 1 and 2 or 0, 0, 0),
+            BackgroundColor3 = WHITE }, row)
+        border(tile)
+        local accent = make("Frame", { Size = UDim2.new(1, -24, 0, 3), Position = UDim2.new(0, 12, 0, 1),
+            BackgroundColor3 = ({ YEL, GREEN, Color3.fromRGB(70, 160, 220), Color3.fromRGB(230, 160, 60) })[i] }, tile)
+        round(accent, 2)
+        statTiles[d[1]] = label(tile, { Size = UDim2.new(1, -4, 0, 22), Position = UDim2.new(0, 2, 0, 5), Text = "-",
+            Font = Enum.Font.GothamBlack, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Center })
+        label(tile, { Size = UDim2.new(1, -4, 0, 12), Position = UDim2.new(0, 2, 0, 29), Text = d[2], TextSize = 8,
+            TextColor3 = SUB, TextXAlignment = Enum.TextXAlignment.Center })
     end
-    if i == #PRESETS then table.insert(row, { "Game default", WHITE, function() applyTheme("Game default") end }) end
-    buttons(home, row)
+end
+
+do -- AUTO KOIN: ulang submit, hasilnya dibaca dari leaderstats (nilai dari server)
+    local running, thread, submitCF = false, nil, nil
+    local parts, prompts = {}, {}
+    local delay, viaCP, setAuto = 2, false, nil
+    section(home, "AUTO KOIN", YEL)
+    local status = infoCard(home, "Berdiri di tombol/area submit, lalu tekan SET SUBMIT.", 46, WHITE)
+
+    local function coinValue()
+        local ls = player:FindFirstChild("leaderstats")
+        if not ls then return nil end
+        local pick
+        for _, v in ipairs(ls:GetChildren()) do
+            if v:IsA("ValueBase") then
+                local n = v.Name:lower()
+                if n:find("coin") or n:find("koin") or n:find("money") or n:find("uang") or n:find("cash") then
+                    pick = v; break
+                end
+                if not pick and tonumber(v.Value) then pick = v end
+            end
+        end
+        if pick then return tonumber(pick.Value), pick.Name end
+        return nil
+    end
+
+    local function setSubmit()
+        local c, rp = getChar()
+        if not rp then notify("No character"); return end
+        submitCF = rp.CFrame
+        table.clear(parts); table.clear(prompts)
+        local params = OverlapParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { c, worldFolder }
+        for _, part in ipairs(workspace:GetPartBoundsInBox(rp.CFrame, Vector3.new(6, 9, 6), params)) do
+            if part:FindFirstChildOfClass("TouchTransmitter") then table.insert(parts, part) end
+            for _, d in ipairs(part:GetDescendants()) do
+                if d:IsA("ProximityPrompt") then table.insert(prompts, d) end
+            end
+        end
+        status.Text = "Submit diset. Part sentuh: " .. #parts .. " | Prompt: " .. #prompts
+    end
+
+    local function stop()
+        running = false
+        if thread then task.cancel(thread); thread = nil end
+    end
+
+    local function submitOnce()
+        local _, rp, hum = getChar()
+        if not (rp and hum) or hum.Health <= 0 then return false end
+        if viaCP then
+            for i = 1, CFG.MAX_CP do
+                if state.cpPositions[i] then
+                    moveRoot(rp, state.cpPositions[i] + Vector3.new(0, 3, 0))
+                    task.wait(CFG.TP_COOLDOWN)
+                end
+            end
+        end
+        if not rp.Parent then return false end
+        -- keluar dulu lalu masuk lagi supaya Touched terpicu ulang
+        moveRoot(rp, submitCF + Vector3.new(0, 10, 0))
+        task.wait(0.2)
+        moveRoot(rp, submitCF)
+        task.wait(0.2)
+        for _, part in ipairs(parts) do
+            if firetouchinterest and part.Parent and rp.Parent then
+                firetouchinterest(rp, part, 0); task.wait(); firetouchinterest(rp, part, 1)
+            end
+        end
+        for _, prompt in ipairs(prompts) do
+            if fireproximityprompt and prompt.Parent then fireproximityprompt(prompt) end
+        end
+        return true
+    end
+
+    local function start()
+        stop()
+        if not submitCF then notify("Tekan SET SUBMIT dulu"); setAuto(false, true); return end
+        running = true
+        thread = task.spawn(function()
+            local first, statName = coinValue()
+            local count, last, dry = 0, first, 0
+            while running and alive do
+                if submitOnce() then
+                    count = count + 1
+                    task.wait(delay)
+                    local now = coinValue()
+                    if now and first then
+                        dry = now > last and 0 or dry + 1
+                        last = now
+                        status.Text = "Submit: " .. count .. "x | " .. statName .. ": " .. now .. " (+" .. (now - first) .. ")"
+                        if dry == 5 then notify("Koin tidak nambah: cek cooldown atau nyalakan Lewati CP") end
+                    else
+                        status.Text = "Submit: " .. count .. "x | nilai koin tidak terbaca"
+                    end
+                else task.wait(1) end
+            end
+        end)
+    end
+
+    buttons(home, { { "SET SUBMIT", GREEN, setSubmit } })
+    setAuto = toggle(home, "Auto Koin", "Ulang submit terus sampai dimatikan.", false,
+        function(v) if v then start() else stop() end end)
+    toggle(home, "Lewati CP Dulu", "Lewati semua CP tersimpan sebelum submit.", false, function(v) viaCP = v end)
+    slider(home, "Jeda submit (detik)", 1, 15, delay, function(v) delay = v end)
+    table.insert(cleanups, stop)
+end
+
+section(home, "GRAPHICS", PINK)
+local graphicsInfo = infoCard(home, "Current: Game default. Measuring FPS...", 46, WHITE)
+local recommended = "MC Kentang"
+do
+    local defs = {}
+    for i = 1, #PRESETS do
+        local name = PRESETS[i][1]
+        table.insert(defs, { name, name == "MC Kentang" and GREEN or CYAN, function() applyTheme(name) end })
+    end
+    table.insert(defs, { "Default", WHITE, function() applyTheme("Game default") end })
+    for i = 1, #defs, 4 do
+        buttons(home, { defs[i], defs[i + 1], defs[i + 2], defs[i + 3] }, 30)
+    end
 end
 buttons(home, { { "USE RECOMMENDED", ORANGE, function() applyTheme(recommended) end } })
 local currentGraphic, fps = "Game default", 0
 table.insert(setThemeStatus, function(name) currentGraphic = name; markDirty() end)
 
-section(home, "MENU BUTTON", PINK)
-local setBtnSize = slider(home, "Button size", 36, 100, state.btnSize,
-    function(v) state.btnSize = v; applyMenuButton(); markDirty() end)
+section(home, "MENU & SHORTCUT", PINK)
+cenchShortcutRow = make("Frame", { Size = UDim2.new(0, 258, 0, 36), Position = UDim2.new(0.5, -129, 1, -60),
+    BackgroundTransparency = 1, Visible = false }, gui)
+toggle(home, "Shortcut Buttons", "FLY, ESP and AIM buttons on screen.", false,
+    function(v) cenchShortcutRow.Visible = v end)
 local setBtnHidden = toggle(home, "Hide Button", "Invisible and locked in place. Tap the spot to open.", false,
     function(v) state.btnHidden = v; applyMenuButton(); markDirty() end)
+local setBtnSize = slider(home, "Button size", 36, 100, state.btnSize,
+    function(v) state.btnSize = v; applyMenuButton(); markDirty() end)
 
 section(home, "AUTO RESPAWN")
 toggle(home, "Auto Respawn", "Teleport back when you fall below Y -50.", true, function(v) state.autoRespawn = v end)
@@ -1805,6 +1969,9 @@ local function refreshTopAntiJatuh()
             end, { Size = UDim2.new(1, 0, 0, 24), LayoutOrder = i, TextSize = 9 })
     end
 end
+
+section(home, "DEVICE", CYAN)
+local deviceText = infoCard(home, "", 58, WHITE)
 
 do -- BANNER: cari PNG di repo (nama berisi "banner" diutamakan)
     task.spawn(function()
@@ -1865,45 +2032,69 @@ do -- HIDE: posisi yang terkirim ke server digeser jauh ke atas, di layar sendir
     connect(player.CharacterAdded, function() state.hidden = false; movedRoot = nil; setHide(false, true) end)
 end
 
-do -- GAYA: dropkick dan tonjok, hanya pose karakter sendiri
-    local pad = make("Frame", { Size = UDim2.new(0, 96, 0, 112), Position = UDim2.new(1, -205, 0.5, -20),
-        BackgroundTransparency = 1, Visible = false }, gui)
-    local move, untilTime = nil, 0
-    local BLACKBTN = Color3.fromRGB(10, 10, 12)
-    local function play(kind)
-        local _, rp, hum = getChar()
-        if not (rp and hum) or hum.Health <= 0 or os.clock() < untilTime then return end
-        move, untilTime = kind, os.clock() + 0.8
-        if kind == "kick" then
-            state.stats.totalDropkicks = state.stats.totalDropkicks + 1
-            rp.AssemblyLinearVelocity = rp.CFrame.LookVector * 20 + Vector3.new(0, 32, 0)
+do -- TENDANG: putaran + melayang, hanya pose karakter sendiri (tidak mendorong siapa pun)
+    local SPIN_SPEED, HOVER, BOB = math.rad(2880), 2.2, 0.6
+    local active, yaw, touched = false, 0, {}
+    local OFF, ON = Color3.fromRGB(10, 10, 12), Color3.fromRGB(124, 98, 240)
+    local btn
+    local function reset()
+        for j in pairs(touched) do
+            if j.Parent then j.Transform = CFrame.identity end
         end
+        table.clear(touched)
     end
-    button(pad, "DROPKICK", BLACKBTN, function() play("kick") end, { Size = UDim2.new(1, 0, 0, 52) })
-    button(pad, "TONJOK", BLACKBTN, function() play("punch") end,
-        { Size = UDim2.new(1, 0, 0, 52), Position = UDim2.new(0, 0, 0, 60) })
-    -- Transform ditulis setelah animator, jadi pose hilang sendiri saat berhenti
-    connect(RunService.Stepped, function()
-        if not move or os.clock() > untilTime then move = nil; return end
-        local char = player.Character
-        if not char then return end
+    local function setActive(v)
+        if v then
+            local _, rp, hum = getChar()
+            if not (rp and hum) or hum.Health <= 0 then notify("No character"); return end
+            state.stats.totalDropkicks = state.stats.totalDropkicks + 1
+        end
+        active = v
+        btn.Text = v and "STOP" or "TENDANG"
+        btn.BackgroundColor3 = v and ON or OFF
+        if not v then reset() end
+    end
+    btn = button(gui, "TENDANG", OFF, function() setActive(not active) end,
+        { Size = UDim2.new(0, 96, 0, 56), Position = UDim2.new(1, -205, 0.5, 10), Visible = false, TextSize = 13 })
+    local function pose(j, cf) touched[j] = true; j.Transform = cf end
+    -- Stepped jalan setelah Animator, jadi pose ini menimpa animasi
+    connect(RunService.Stepped, function(_, dt)
+        if not active then return end
+        local char, _, hum = getChar()
+        if not (char and hum) or hum.Health <= 0 then setActive(false); return end
+        yaw = (yaw + SPIN_SPEED * dt) % (math.pi * 2)
+        local t = os.clock()
+        local lift = HOVER + math.sin(t * 17) * BOB
+        local shake = math.sin(t * 31) * 0.35
+        local pitch = math.rad(90) + math.sin(t * 13) * math.rad(55) -- rebahan sambil terbanting
+        local roll = math.sin(t * 23) * math.rad(70)
+        local flail, kick = math.sin(t * 29) * math.rad(130), math.sin(t * 25) * math.rad(100)
         for _, j in ipairs(char:GetDescendants()) do
             if j:IsA("Motor6D") or j.ClassName == "AnimationConstraint" then
                 local n = j.Name
-                if move == "punch" then
-                    if n == "RightShoulder" then j.Transform = CFrame.Angles(math.rad(95), 0, 0)
-                    elseif n == "Right Shoulder" then j.Transform = CFrame.Angles(0, 0, math.rad(95)) end
-                else
-                    if n == "RightHip" or n == "LeftHip" then j.Transform = CFrame.Angles(math.rad(90), 0, 0)
-                    elseif n == "Right Hip" then j.Transform = CFrame.Angles(0, 0, math.rad(90))
-                    elseif n == "Left Hip" then j.Transform = CFrame.Angles(0, 0, math.rad(-90)) end
+                if n == "Root" then -- R15: sumbu atas = Y
+                    pose(j, CFrame.new(shake, lift, 0) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(-pitch, 0, roll))
+                elseif n == "RootJoint" then -- R6: sumbu atas = Z
+                    pose(j, CFrame.new(shake, 0, lift) * CFrame.Angles(0, 0, yaw) * CFrame.Angles(pitch, roll, 0))
+                elseif n == "RightShoulder" then pose(j, CFrame.Angles(flail, 0, kick))
+                elseif n == "LeftShoulder" then pose(j, CFrame.Angles(-flail, 0, -kick))
+                elseif n == "Right Shoulder" then pose(j, CFrame.Angles(kick, 0, flail))
+                elseif n == "Left Shoulder" then pose(j, CFrame.Angles(-kick, 0, flail))
+                elseif n == "RightHip" then pose(j, CFrame.Angles(kick, 0, shake))
+                elseif n == "LeftHip" then pose(j, CFrame.Angles(-kick, 0, -shake))
+                elseif n == "Right Hip" then pose(j, CFrame.Angles(0, shake, kick))
+                elseif n == "Left Hip" then pose(j, CFrame.Angles(0, -shake, kick))
                 end
             end
         end
     end)
-    section(pages.survival, "GAYA TARUNG", PINK)
-    toggle(pages.survival, "Dropkick & Tonjok", "Show style buttons. No knockback on others.", false,
-        function(v) pad.Visible = v end)
+    connect(player.CharacterAdded, function() setActive(false) end)
+    table.insert(cleanups, function() setActive(false) end)
+    section(pages.survival, "TENDANG", PINK)
+    toggle(pages.survival, "Tendang", "Show the TENDANG button. Visual spin on your screen only.", false, function(v)
+        btn.Visible = v
+        if not v then setActive(false) end
+    end)
 end
 
 do -- SURVIVAL
@@ -1931,7 +2122,7 @@ do -- SURVIVAL
         state.spamJumpPower = state.longjumpHeight
         if not v and not state.longjumpEnabled then restoreJump() end
     end)
-    toggle(page, "Kick Immunity", "Removes push forces and stops wild spinning.", false,
+    toggle(page, "Anti Fling", "Others cannot push or launch you.", false,
         function(v) state.kickImmuneEnabled = v end)
 
     section(page, "CHECKPOINT", PINK)
@@ -2263,8 +2454,7 @@ do -- EXTRA
 end
 
 do -- TOMBOL PINTAS
-    local row = make("Frame", { Size = UDim2.new(0, 258, 0, 36), Position = UDim2.new(0.5, -129, 1, -60),
-        BackgroundTransparency = 1, Visible = false }, gui)
+    local row = cenchShortcutRow
     local items = {}
     for i, d in ipairs({ { "FLY", "Fly" }, { "ESP", "ESP" }, { "AIM", "Aimlock Head" } }) do
         local title = d[2]
@@ -2279,8 +2469,6 @@ do -- TOMBOL PINTAS
             for title, b in pairs(items) do b.BackgroundColor3 = cenchToggles[title].get() and YEL or CYAN end
         end
     end)
-    toggle(pages.home, "Shortcut Buttons", "FLY, ESP and AIM buttons on screen.", false,
-        function(v) row.Visible = v end)
 end
 
 -- DASHBOARD LOOP
@@ -2296,18 +2484,19 @@ local function updateHomeStats()
     local autoWalkCount = 0
     for _, d in pairs(state.saved) do if d.type == "autowalk" then autoWalkCount = autoWalkCount + 1 end end
     local s = state.stats
-    statsText.Text = string.format(
-        "Playtime: %02d:%02d:%02d\nFPS: %d | Ping: %d ms | Players: %d\nRecorded: %d | AutoWalk runs: %d | Paths: %d\nMusic played: %d | Highest CP: %d\nFalls: %d",
-        math.floor(t / 3600), math.floor(t % 3600 / 60), math.floor(t % 60),
-        fps, okPing and math.floor(ping) or 0, #Players:GetPlayers(),
-        s.totalRecorded, s.totalAutoWalk, autoWalkCount, s.totalMusicPlayed, getHighestCP(),
-        state.playerFalls[player.Name] or 0)
+    statTiles.fps.Text = tostring(fps)
+    statTiles.ping.Text = tostring(okPing and math.floor(ping) or 0)
+    statTiles.players.Text = tostring(#Players:GetPlayers())
+    statTiles.time.Text = string.format("%02d:%02d:%02d", math.floor(t / 3600), math.floor(t % 3600 / 60), math.floor(t % 60))
+    statTiles.cp.Text = tostring(getHighestCP())
+    statTiles.falls.Text = tostring(state.playerFalls[player.Name] or 0)
+    statTiles.paths.Text = tostring(autoWalkCount)
+    statTiles.runs.Text = tostring(s.totalAutoWalk)
     local why
     if fps < 30 then recommended, why = "MC Kentang", "low FPS, potato phone mode"
     elseif fps < 50 then recommended, why = "Siang", "medium FPS, keep effects light"
     else recommended, why = "Realis", "your FPS is high" end
-    graphicsInfo.Text = "Current: " .. currentGraphic .. "\nRecommended: " .. recommended .. " (" .. why
-        .. ")\nPotato phone? Pick MC Kentang: no shadows, no particles."
+    graphicsInfo.Text = "Current: " .. currentGraphic .. "\nRecommended: " .. recommended .. " (" .. why .. ")"
 end
 task.spawn(function()
     local tick_ = 0
@@ -2382,8 +2571,8 @@ end
 -- AUTO SAVE: jalur dan CP per map, playlist dan setelan untuk semua map
 -- Fitur yang mengubah posisi (Fly, Hide, Auto CP, Auto Fishing) sengaja tidak disimpan
 cenchSavedToggles = { "ESP", "Aimlock Head", "Team Check", "Wall Check", "Anti-AFK", "Anti-Ragdoll",
-    "Kick Immunity", "Auto Respawn", "Respawn to Highest CP", "AutoWalk Loop", "Auto CP Instant",
-    "Dropkick & Tonjok", "Dynamic Bar", "Shortcut Buttons" }
+    "Anti Fling", "Auto Respawn", "Respawn to Highest CP", "AutoWalk Loop", "Auto CP Instant",
+    "Tendang", "Dynamic Bar", "Shortcut Buttons" }
 local DATA_FILE = "cench_data_" .. game.PlaceId .. ".json"
 local USER_FILE = "cench_user.json"
 local function persist()
