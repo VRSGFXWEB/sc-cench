@@ -1822,6 +1822,18 @@ do -- KARTU PROFIL
         if ok and avatar.Parent then avatar.Image = image end
     end)
 end
+do
+    local b = buttons(home, { { "ANALISIS MAP", Color3.new(1, 1, 1), function() cenchAnalyze() end } }, 40)[1]
+    b.TextSize = 13
+    make("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(32, 140, 180), Color3.fromRGB(130, 70, 200)) }, b)
+    local stroke = panel:FindFirstChildOfClass("UIStroke")
+    stroke.Color = Color3.new(1, 1, 1); stroke.Thickness = 2
+    local glow = make("UIGradient", { Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, YEL),
+        ColorSequenceKeypoint.new(0.5, Color3.fromRGB(80, 220, 255)), ColorSequenceKeypoint.new(1, YEL) }) }, stroke)
+    connect(RunService.RenderStepped, function(dt)
+        if panel.Visible then glow.Rotation = (glow.Rotation + dt * 60) % 360 end
+    end)
+end
 section(home, "MENU CEPAT", YEL)
 do
     local items = {
@@ -2249,10 +2261,6 @@ do -- PLUS: TOOLS
 
     local spot
     buttons(page, {
-        { "Dash Maju", GREEN, function()
-            local _, rp = getChar()
-            if rp then moveRoot(rp, rp.CFrame + rp.CFrame.LookVector * 20) end
-        end },
         { "Simpan Titik", CYAN, function()
             local _, rp = getChar()
             if rp then spot = rp.CFrame; notify("Titik disimpan") end
@@ -2280,6 +2288,167 @@ do -- PLUS: TOOLS
 
     connect(player.CharacterAdded, function() if floor then floor:Destroy(); floor = nil end end)
     table.insert(cleanups, function() setInstant(false); setAir(false); setBoost(false); unspectate() end)
+end
+
+do -- DASH: gerak halus, jejak cahaya, bayangan, dan hentakan FOV
+    local page = pages.plus
+    local busy = false
+    local function ghost(cf)
+        local g = make("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false,
+            Material = Enum.Material.Neon, Color = YEL, Transparency = 0.45, Size = Vector3.new(2, 5, 1), CFrame = cf }, worldFolder)
+        cenchTween(g, 0.4, { Transparency = 1, Size = Vector3.new(0.2, 6, 0.2) })
+        task.delay(0.45, function() g:Destroy() end)
+    end
+    local function dash()
+        local c, rp, hum = getChar()
+        if busy or not (rp and hum) or hum.Health <= 0 then return end
+        busy = true
+        local dir = hum.MoveDirection.Magnitude > 0.1 and hum.MoveDirection or rp.CFrame.LookVector
+        dir = Vector3.new(dir.X, 0, dir.Z).Unit
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { c, worldFolder }
+        local hit = workspace:Raycast(rp.Position, dir * 26, params)
+        local dist = hit and hit.Instance.CanCollide and math.max(0, (hit.Position - rp.Position).Magnitude - 2) or 26
+        local a0 = make("Attachment", { Position = Vector3.new(0, 2, 0) }, rp)
+        local a1 = make("Attachment", { Position = Vector3.new(0, -2, 0) }, rp)
+        local trail = make("Trail", { Attachment0 = a0, Attachment1 = a1, Lifetime = 0.35, LightEmission = 1,
+            Color = ColorSequence.new(YEL, Color3.fromRGB(90, 220, 255)), Transparency = NumberSequence.new(0, 1) }, rp)
+        local cam = workspace.CurrentCamera
+        local fov = cam.FieldOfView
+        cenchTween(cam, 0.1, { FieldOfView = math.min(fov + 20, 120) })
+        for step = 1, 8 do
+            if not rp.Parent then break end
+            if step % 2 == 1 then ghost(rp.CFrame) end
+            moveRoot(rp, rp.CFrame + dir * (dist / 8))
+            RunService.Heartbeat:Wait()
+        end
+        cenchTween(cam, 0.3, { FieldOfView = fov })
+        task.wait(0.4)
+        trail:Destroy(); a0:Destroy(); a1:Destroy()
+        busy = false
+    end
+    local btn = button(gui, "DASH", YEL, function() task.spawn(dash) end,
+        { Size = UDim2.new(0, 68, 0, 68), Position = UDim2.new(1, -180, 1, -110), Visible = false, TextSize = 14 })
+    btn:FindFirstChildOfClass("UICorner").CornerRadius = UDim.new(1, 0)
+    make("UIGradient", { Rotation = 45, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(110, 110, 170)) }, btn)
+    section(page, "DASH & FREE CAM", CYAN)
+    toggle(page, "Tombol Dash", "Tombol DASH di layar.", false, function(v) btn.Visible = v end)
+
+    -- FREE CAM: analog untuk gerak, geser sisi kanan layar untuk lihat
+    local on, look, yaw, pitch, pos, anchored = false, nil, 0, 0, Vector3.zero, nil
+    local up, down = 0, 0
+    local pad = make("Frame", { Size = UDim2.new(0, 64, 0, 132), Position = UDim2.new(1, -84, 0.5, -140),
+        BackgroundTransparency = 1, Visible = false }, gui)
+    local upBtn = button(pad, "UP", CYAN, nil, { Size = UDim2.new(1, 0, 0, 60) })
+    draggable(upBtn, function() up = 1 end, function() end, function() up = 0 end)
+    local downBtn = button(pad, "DOWN", CYAN, nil, { Size = UDim2.new(1, 0, 0, 60), Position = UDim2.new(0, 0, 0, 70) })
+    draggable(downBtn, function() down = 1 end, function() end, function() down = 0 end)
+    connect(UserInputService.InputBegan, function(input, processed)
+        if not on or processed then return end
+        local t = input.UserInputType
+        if t == Enum.UserInputType.MouseButton2 or (t == Enum.UserInputType.Touch
+            and input.Position.X > workspace.CurrentCamera.ViewportSize.X * 0.4) then look = input end
+    end)
+    connect(UserInputService.InputChanged, function(input)
+        if not (on and look) then return end
+        if input == look or (look.UserInputType == Enum.UserInputType.MouseButton2
+            and input.UserInputType == Enum.UserInputType.MouseMovement) then
+            yaw = yaw - input.Delta.X * 0.006
+            pitch = math.clamp(pitch - input.Delta.Y * 0.006, -1.4, 1.4)
+        end
+    end)
+    connect(UserInputService.InputEnded, function(input)
+        if look and (input == look or input.UserInputType == look.UserInputType and input.UserInputType ~= Enum.UserInputType.Touch) then look = nil end
+    end)
+    local function setCam(v)
+        local cam = workspace.CurrentCamera
+        local _, rp = getChar()
+        if v == on then return end
+        on = v; pad.Visible = v; look = nil; up, down = 0, 0
+        if v then
+            pos = cam.CFrame.Position
+            pitch, yaw = cam.CFrame:ToOrientation()
+            cam.CameraType = Enum.CameraType.Scriptable
+            if rp then anchored = rp; rp.Anchored = true end
+        else
+            cam.CameraType = Enum.CameraType.Custom
+            if anchored and anchored.Parent then anchored.Anchored = false end
+            anchored = nil
+        end
+    end
+    RunService:BindToRenderStep("CenchFreeCam", Enum.RenderPriority.Camera.Value + 2, function(dt)
+        if not on then return end
+        local _, _, hum = getChar()
+        local rot = CFrame.fromOrientation(pitch, yaw, 0)
+        local m, l, r = hum and hum.MoveDirection or Vector3.zero, rot.LookVector, rot.RightVector
+        local fwd, side = flyAxes(m.X, m.Z, l.X, l.Z, r.X, r.Z)
+        pos = pos + (l * fwd + r * side + Vector3.new(0, up - down, 0)) * 50 * dt
+        workspace.CurrentCamera.CFrame = rot + pos
+    end)
+    local setFree = toggle(page, "Free Cam", "Kamera bebas, karakter diam.", false, setCam)
+    connect(player.CharacterAdded, function() setFree(false, true); setCam(false) end)
+    table.insert(cleanups, function() setCam(false); RunService:UnbindFromRenderStep("CenchFreeCam") end)
+end
+
+do -- ANALISIS MAP: daftar titik interaksi dan data akun sendiri
+    local window
+    local function close() if window then window:Destroy(); window = nil end end
+    table.insert(cleanups, close)
+    local KEYS = { "checkpoint", "stage", "submit", "sell", "claim", "shop", "finish", "reward", "coin", "spawn" }
+    cenchAnalyze = function()
+        close()
+        window = make("Frame", { Size = UDim2.new(0, 360, 0, 270), Position = UDim2.new(0.5, -180, 0.5, -135),
+            BackgroundColor3 = CREAM, Active = true, ZIndex = 97000 }, gui)
+        border(window); round(window, 14)
+        window:FindFirstChildOfClass("UIStroke").Color = YEL
+        label(window, { Size = UDim2.new(1, -50, 0, 30), Position = UDim2.new(0, 12, 0, 4), Text = "ANALISIS MAP",
+            Font = Enum.Font.GothamBlack, TextSize = 14 })
+        button(window, "X", RED, close, { Size = UDim2.new(0, 30, 0, 28), Position = UDim2.new(1, -38, 0, 5) })
+        local list = make("ScrollingFrame", { Size = UDim2.new(1, -16, 1, -44), Position = UDim2.new(0, 8, 0, 38),
+            BackgroundTransparency = 1, ScrollBarThickness = 4, CanvasSize = UDim2.new(0, 0, 0, 0),
+            AutomaticCanvasSize = Enum.AutomaticSize.Y, Active = true }, window)
+        make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+        local n = 0
+        local function row(text, target)
+            n = n + 1
+            local f = make("Frame", { Size = UDim2.new(1, -8, 0, 28), BackgroundColor3 = WHITE, LayoutOrder = n }, list)
+            border(f)
+            label(f, { Size = UDim2.new(1, -60, 1, 0), Position = UDim2.new(0, 8, 0, 0), Text = text, TextSize = 10,
+                TextTruncate = Enum.TextTruncate.AtEnd })
+            if target then
+                button(f, "TP", GREEN, function()
+                    local _, rp = getChar()
+                    if rp and target.Parent then moveRoot(rp, CFrame.new(target.Position + Vector3.new(0, 4, 0))) end
+                end, { Size = UDim2.new(0, 42, 0, 22), Position = UDim2.new(1, -46, 0, 3) })
+            end
+        end
+        local ls = player:FindFirstChild("leaderstats")
+        for _, v in ipairs(ls and ls:GetChildren() or {}) do
+            if v:IsA("ValueBase") then row("Data: " .. v.Name .. " = " .. tostring(v.Value)) end
+        end
+        local found, seen = 0, {}
+        for _, o in ipairs(workspace:GetDescendants()) do
+            if found >= 80 then break end
+            if o:IsA("ProximityPrompt") and o.Parent:IsA("BasePart") then
+                found = found + 1
+                row("Prompt: " .. (o.ActionText ~= "" and o.ActionText or o.Parent.Name), o.Parent)
+            elseif o:IsA("BasePart") and not o:IsDescendantOf(worldFolder) then
+                local name = o.Name:lower()
+                for _, k in ipairs(KEYS) do
+                    if name:find(k, 1, true) then
+                        if not seen[name] or seen[name] < 4 then
+                            seen[name] = (seen[name] or 0) + 1
+                            found = found + 1
+                            row("Area: " .. o.Name, o)
+                        end
+                        break
+                    end
+                end
+            end
+        end
+        if n == 0 then row("Tidak ada yang terdeteksi di map ini") end
+    end
 end
 
 do -- SURVIVAL
