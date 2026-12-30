@@ -224,6 +224,17 @@ local function fileKind(body)
     if body:sub(2, 4) == "PNG" then return "png" end
     return nil
 end
+local function parseTitles(text)
+    local out, seen = {}, {}
+    for line in tostring(text):gmatch("[^\r\n]+") do
+        local t = line:gsub("^%s*%d+[%.%)]%s+", ""):gsub("^%s*[%-%*]%s+", ""):match("^%s*(.-)%s*$")
+        if t ~= "" and not seen[t:lower()] and #out < 200 then
+            seen[t:lower()] = true
+            table.insert(out, t:sub(1, 120))
+        end
+    end
+    return out
+end
 -- PURE END
 
 -- ============================================================
@@ -425,7 +436,7 @@ local function selectTab(id)
         b.TextColor3 = (k == id) and TEXT or SUB
     end
 end
-for i, name in ipairs({ "HOME", "SURVIVAL", "RECORD", "FISHING", "VISUAL", "UTILITY", "EXTRA" }) do
+for i, name in ipairs({ "HOME", "SURVIVAL", "RECORD", "FISHING", "VISUAL", "UTILITY", "EXTRA", "PLUS" }) do
     local id = name:lower()
     tabButtons[id] = button(sidebar, name, WHITE, function() selectTab(id) end,
         { Size = UDim2.new(1, 0, 0, 30), LayoutOrder = i, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left })
@@ -1011,7 +1022,8 @@ local function setMarker(pos)
         resumeMarker.CFrame = CFrame.new(pos)
     end
 end
-capture = function(getRoot, frames, isActive)
+cenchClearMarker = function() setMarker(nil) end
+capture = function(getRoot, frames, isActive, noRollback)
     local rec = { frames = frames, commit = 0, cp = 0, paused = false, stable = 0, t = 0 }
     local lastTime, lastPos = os.clock(), nil
     while isActive() do
@@ -1021,12 +1033,15 @@ capture = function(getRoot, frames, isActive)
         lastTime = now
         local pos = root and root.Position
         local safe = rec.frames[rec.commit]
-        local fell = not pos or pos.Y < CFG.FALL_Y or (hum and hum.Health <= 0)
+        local gone = not pos or (hum and hum.Health <= 0)
+        -- saat digendong, gerakan cepat atau turun itu wajar: jangan dianggap jatuh
+        local fell = not noRollback and (gone or pos.Y < CFG.FALL_Y
             or (lastPos and (pos - lastPos).Magnitude > 25)
-            or (safe and pos.Y < safe.y - CFG.DROP_FALL)
+            or (safe and pos.Y < safe.y - CFG.DROP_FALL))
         lastPos = pos
+        local skip = noRollback and gone
         local sample = { fell = fell, dt = dt }
-        if not fell then
+        if not fell and not skip then
             local st = hum and hum:GetState()
             sample.vy = root.AssemblyLinearVelocity.Y
             sample.cp = cpAt(pos)
@@ -1034,7 +1049,7 @@ capture = function(getRoot, frames, isActive)
                 jumped = st == Enum.HumanoidStateType.Jumping or st == Enum.HumanoidStateType.Freefall }
         end
         local wasPaused = rec.paused
-        local result = recStep(rec, sample, getHighestCP() > 0)
+        local result = not skip and recStep(rec, sample, getHighestCP() > 0)
         if result == "rollback" then
             local ref = rec.frames[rec.commit] or rec.origin
             setMarker(ref and ref.pos)
@@ -1208,6 +1223,7 @@ local function stopRecording()
     if not state.recording then return end
     state.recording = false
     if recordThread then task.cancel(recordThread); recordThread = nil end
+    cenchClearMarker()
     drawTrail(state.currentFrames)
     recStatus.Text = "Status: Stopped (" .. #state.currentFrames .. " frames)"
 end
@@ -1239,6 +1255,7 @@ local function stopTargetRec()
     if not state.autoWalkRec then return end
     state.autoWalkRec = false
     if state.autoWalkRecThread then task.cancel(state.autoWalkRecThread); state.autoWalkRecThread = nil end
+    cenchClearMarker()
     local name = state.autoWalkRecTarget
     if #state.autoWalkRecFrames >= 2 then
         saveEntry("AUTOWALK_" .. name, "autowalk", state.autoWalkRecFrames, name)
@@ -1270,16 +1287,19 @@ local function findCarrier()
 end
 local function checkCarry()
     local carrier = findCarrier()
+    if carrier then state.carryLast = os.clock() end
     if carrier and not state.carrying then
         state.carrying = true; state.carryTarget = carrier; state.carryFrames = {}
         notify("CARRY DETECTED: " .. carrier .. " - AUTO REC!")
-        state.carryThread = task.spawn(capture, ownRoot, state.carryFrames, function() return state.carrying end)
-    elseif not carrier and state.carrying then
+        state.carryThread = task.spawn(capture, ownRoot, state.carryFrames, function() return state.carrying end, true)
+    elseif not carrier and state.carrying and os.clock() - state.carryLast > 1.5 then
         state.carrying = false
         if state.carryThread then task.cancel(state.carryThread); state.carryThread = nil end
         if #state.carryFrames >= 2 then
-            local key = "CARRIED_" .. state.carryTarget
+            local key, n = "CARRIED_" .. state.carryTarget, 2
+            while state.saved[key] do key = "CARRIED_" .. state.carryTarget .. "_" .. n; n = n + 1 end
             saveEntry(key, "autowalk", state.carryFrames, state.carryTarget)
+            cenchClearMarker()
             notify("PUT DOWN! SAVED: " .. key .. " (" .. #state.carryFrames .. " frames)")
         end
     end
@@ -1297,6 +1317,24 @@ local function getRespawnTarget()
     return nil
 end
 local wasBelow = {}
+do -- jatuh dihitung dari titik mulai melayang, jadi berlaku di ketinggian CP mana pun
+    local startY
+    connect(RunService.Heartbeat, function()
+        local _, rp, hum = getChar()
+        if not (rp and hum) or hum.Health <= 0 or not state.autoRespawn or state.flyEnabled or state.carrying
+            or state.hidden or hum:GetState() ~= Enum.HumanoidStateType.Freefall
+            or rp.AssemblyLinearVelocity.Y > -10 then startY = nil; return end
+        startY = startY or rp.Position.Y
+        if startY - rp.Position.Y > 40 then
+            local cf, name = getRespawnTarget()
+            if cf then
+                startY = nil
+                moveRoot(rp, cf + Vector3.new(0, 4, 0))
+                notify("Fell! Respawned to " .. name)
+            end
+        end
+    end)
+end
 task.spawn(function()
     while alive do
         task.wait(0.15)
@@ -1525,6 +1563,17 @@ fetchTrack = function(track)
         if ok then return id end
     end
     local reason = "No audio link"
+    if #track.urls == 0 and track.query then
+        -- lagu hasil import teks: link dicari saat pertama diputar
+        local body, err = httpGet(CFG.MUSIC_API_BASE .. "?q=" .. HttpService:UrlEncode(track.query)
+            .. "&apikey=" .. HttpService:UrlEncode(CFG.MUSIC_API_KEY))
+        if not body then return nil, "Music API failed: " .. tostring(err):sub(1, 60) end
+        local ok, decoded = pcall(function() return HttpService:JSONDecode(body) end)
+        local found = ok and parseTracks(decoded)[1]
+        if not found then return nil, "Not found: " .. track.title end
+        track.urls, track.thumb = found.urls, found.thumb
+        markDirty()
+    end
     for _, raw in ipairs(track.urls) do
         if raw:match("^rbxassetid://") then return raw end
         if not (writefile and customAsset) then return nil, "Executor lacks writefile/getcustomasset" end
@@ -1752,7 +1801,12 @@ local home = pages.home
 local statTiles = {}
 do -- KARTU PROFIL
     local c = card(home, 64, Color3.new(1, 1, 1))
-    make("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(104, 76, 214), Color3.fromRGB(34, 30, 58)) }, c)
+    local shine = make("UIGradient", { Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(60, 44, 130)), ColorSequenceKeypoint.new(0.5, Color3.fromRGB(150, 90, 230)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(60, 44, 130)) }) }, c)
+    connect(RunService.RenderStepped, function()
+        if panel.Visible and state.tab == "home" then shine.Offset = Vector2.new((os.clock() * 0.35) % 2 - 1, 0) end
+    end)
     local avatar = make("ImageLabel", { Size = UDim2.new(0, 48, 0, 48), Position = UDim2.new(0, 8, 0, 8),
         BackgroundColor3 = CREAM }, c)
     round(avatar, 24)
@@ -1767,6 +1821,28 @@ do -- KARTU PROFIL
         end)
         if ok and avatar.Parent then avatar.Image = image end
     end)
+end
+section(home, "MENU CEPAT", YEL)
+do
+    local items = {
+        { "SURVIVAL", "Speed, fly, CP", "survival", Color3.fromRGB(104, 76, 214) },
+        { "RECORD", "AutoWalk", "record", Color3.fromRGB(34, 128, 98) },
+        { "VISUAL", "ESP, tema", "visual", Color3.fromRGB(36, 110, 172) },
+        { "PLUS", "Koin, noclip", "plus", Color3.fromRGB(176, 72, 112) },
+        { "MUSIK", "Playlist", "extra", Color3.fromRGB(178, 112, 36) },
+        { "SERVER", "Player, rejoin", "utility", Color3.fromRGB(72, 82, 108) },
+    }
+    order = order + 1
+    local grid = make("Frame", { Size = UDim2.new(1, 0, 0, 116), BackgroundTransparency = 1, LayoutOrder = order }, home)
+    make("UIGridLayout", { CellSize = UDim2.new(1 / 3, -5, 0, 54), CellPadding = UDim2.new(0, 6, 0, 6),
+        SortOrder = Enum.SortOrder.LayoutOrder }, grid)
+    for i, d in ipairs(items) do
+        local b = button(grid, "", Color3.new(1, 1, 1), function() selectTab(d[3]) end, { LayoutOrder = i })
+        make("UIGradient", { Rotation = 35, Color = ColorSequence.new(d[4], d[4]:Lerp(Color3.new(0, 0, 0), 0.6)) }, b)
+        label(b, { Size = UDim2.new(1, -16, 0, 20), Position = UDim2.new(0, 9, 0, 8), Text = d[1],
+            Font = Enum.Font.GothamBlack, TextSize = 13 })
+        label(b, { Size = UDim2.new(1, -16, 0, 14), Position = UDim2.new(0, 9, 0, 31), Text = d[2], TextSize = 9 })
+    end
 end
 section(home, "DASHBOARD", YEL)
 for _, defs in ipairs({
@@ -1787,113 +1863,6 @@ for _, defs in ipairs({
         label(tile, { Size = UDim2.new(1, -4, 0, 12), Position = UDim2.new(0, 2, 0, 29), Text = d[2], TextSize = 8,
             TextColor3 = SUB, TextXAlignment = Enum.TextXAlignment.Center })
     end
-end
-
-do -- AUTO KOIN: ulang submit, hasilnya dibaca dari leaderstats (nilai dari server)
-    local running, thread, submitCF = false, nil, nil
-    local parts, prompts = {}, {}
-    local delay, viaCP, setAuto = 2, false, nil
-    section(home, "AUTO KOIN", YEL)
-    local status = infoCard(home, "Berdiri di tombol/area submit, lalu tekan SET SUBMIT.", 46, WHITE)
-
-    local function coinValue()
-        local ls = player:FindFirstChild("leaderstats")
-        if not ls then return nil end
-        local pick
-        for _, v in ipairs(ls:GetChildren()) do
-            if v:IsA("ValueBase") then
-                local n = v.Name:lower()
-                if n:find("coin") or n:find("koin") or n:find("money") or n:find("uang") or n:find("cash") then
-                    pick = v; break
-                end
-                if not pick and tonumber(v.Value) then pick = v end
-            end
-        end
-        if pick then return tonumber(pick.Value), pick.Name end
-        return nil
-    end
-
-    local function setSubmit()
-        local c, rp = getChar()
-        if not rp then notify("No character"); return end
-        submitCF = rp.CFrame
-        table.clear(parts); table.clear(prompts)
-        local params = OverlapParams.new()
-        params.FilterType = Enum.RaycastFilterType.Exclude
-        params.FilterDescendantsInstances = { c, worldFolder }
-        for _, part in ipairs(workspace:GetPartBoundsInBox(rp.CFrame, Vector3.new(6, 9, 6), params)) do
-            if part:FindFirstChildOfClass("TouchTransmitter") then table.insert(parts, part) end
-            for _, d in ipairs(part:GetDescendants()) do
-                if d:IsA("ProximityPrompt") then table.insert(prompts, d) end
-            end
-        end
-        status.Text = "Submit diset. Part sentuh: " .. #parts .. " | Prompt: " .. #prompts
-    end
-
-    local function stop()
-        running = false
-        if thread then task.cancel(thread); thread = nil end
-    end
-
-    local function submitOnce()
-        local _, rp, hum = getChar()
-        if not (rp and hum) or hum.Health <= 0 then return false end
-        if viaCP then
-            for i = 1, CFG.MAX_CP do
-                if state.cpPositions[i] then
-                    moveRoot(rp, state.cpPositions[i] + Vector3.new(0, 3, 0))
-                    task.wait(CFG.TP_COOLDOWN)
-                end
-            end
-        end
-        if not rp.Parent then return false end
-        -- keluar dulu lalu masuk lagi supaya Touched terpicu ulang
-        moveRoot(rp, submitCF + Vector3.new(0, 10, 0))
-        task.wait(0.2)
-        moveRoot(rp, submitCF)
-        task.wait(0.2)
-        for _, part in ipairs(parts) do
-            if firetouchinterest and part.Parent and rp.Parent then
-                firetouchinterest(rp, part, 0); task.wait(); firetouchinterest(rp, part, 1)
-            end
-        end
-        for _, prompt in ipairs(prompts) do
-            if fireproximityprompt and prompt.Parent then fireproximityprompt(prompt) end
-        end
-        return true
-    end
-
-    local function start()
-        stop()
-        if not submitCF then notify("Tekan SET SUBMIT dulu"); setAuto(false, true); return end
-        running = true
-        thread = task.spawn(function()
-            local first, statName = coinValue()
-            local count, last, dry = 0, first, 0
-            while running and alive do
-                if submitOnce() then
-                    count = count + 1
-                    task.wait(delay)
-                    local now = coinValue()
-                    if now and first then
-                        dry = now > last and 0 or dry + 1
-                        last = now
-                        status.Text = "Submit: " .. count .. "x | " .. statName .. ": " .. now .. " (+" .. (now - first) .. ")"
-                        if dry == 5 then notify("Koin tidak nambah: cek cooldown atau nyalakan Lewati CP") end
-                    else
-                        status.Text = "Submit: " .. count .. "x | nilai koin tidak terbaca"
-                    end
-                else task.wait(1) end
-            end
-        end)
-    end
-
-    buttons(home, { { "SET SUBMIT", GREEN, setSubmit } })
-    setAuto = toggle(home, "Auto Koin", "Ulang submit terus sampai dimatikan.", false,
-        function(v) if v then start() else stop() end end)
-    toggle(home, "Lewati CP Dulu", "Lewati semua CP tersimpan sebelum submit.", false, function(v) viaCP = v end)
-    slider(home, "Jeda submit (detik)", 1, 15, delay, function(v) delay = v end)
-    table.insert(cleanups, stop)
 end
 
 section(home, "GRAPHICS", PINK)
@@ -2032,69 +2001,285 @@ do -- HIDE: posisi yang terkirim ke server digeser jauh ke atas, di layar sendir
     connect(player.CharacterAdded, function() state.hidden = false; movedRoot = nil; setHide(false, true) end)
 end
 
-do -- TENDANG: putaran + melayang, hanya pose karakter sendiri (tidak mendorong siapa pun)
-    local SPIN_SPEED, HOVER, BOB = math.rad(2880), 2.2, 0.6
-    local active, yaw, touched = false, 0, {}
-    local OFF, ON = Color3.fromRGB(10, 10, 12), Color3.fromRGB(124, 98, 240)
-    local btn
-    local function reset()
-        for j in pairs(touched) do
-            if j.Parent then j.Transform = CFrame.identity end
-        end
-        table.clear(touched)
-    end
-    local function setActive(v)
-        if v then
-            local _, rp, hum = getChar()
-            if not (rp and hum) or hum.Health <= 0 then notify("No character"); return end
-            state.stats.totalDropkicks = state.stats.totalDropkicks + 1
-        end
-        active = v
-        btn.Text = v and "STOP" or "TENDANG"
-        btn.BackgroundColor3 = v and ON or OFF
-        if not v then reset() end
-    end
-    btn = button(gui, "TENDANG", OFF, function() setActive(not active) end,
-        { Size = UDim2.new(0, 96, 0, 56), Position = UDim2.new(1, -205, 0.5, 10), Visible = false, TextSize = 13 })
-    local function pose(j, cf) touched[j] = true; j.Transform = cf end
-    -- Stepped jalan setelah Animator, jadi pose ini menimpa animasi
-    connect(RunService.Stepped, function(_, dt)
-        if not active then return end
-        local char, _, hum = getChar()
-        if not (char and hum) or hum.Health <= 0 then setActive(false); return end
-        yaw = (yaw + SPIN_SPEED * dt) % (math.pi * 2)
-        local t = os.clock()
-        local lift = HOVER + math.sin(t * 17) * BOB
-        local shake = math.sin(t * 31) * 0.35
-        local pitch = math.rad(90) + math.sin(t * 13) * math.rad(55) -- rebahan sambil terbanting
-        local roll = math.sin(t * 23) * math.rad(70)
-        local flail, kick = math.sin(t * 29) * math.rad(130), math.sin(t * 25) * math.rad(100)
-        for _, j in ipairs(char:GetDescendants()) do
-            if j:IsA("Motor6D") or j.ClassName == "AnimationConstraint" then
-                local n = j.Name
-                if n == "Root" then -- R15: sumbu atas = Y
-                    pose(j, CFrame.new(shake, lift, 0) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(-pitch, 0, roll))
-                elseif n == "RootJoint" then -- R6: sumbu atas = Z
-                    pose(j, CFrame.new(shake, 0, lift) * CFrame.Angles(0, 0, yaw) * CFrame.Angles(pitch, roll, 0))
-                elseif n == "RightShoulder" then pose(j, CFrame.Angles(flail, 0, kick))
-                elseif n == "LeftShoulder" then pose(j, CFrame.Angles(-flail, 0, -kick))
-                elseif n == "Right Shoulder" then pose(j, CFrame.Angles(kick, 0, flail))
-                elseif n == "Left Shoulder" then pose(j, CFrame.Angles(-kick, 0, flail))
-                elseif n == "RightHip" then pose(j, CFrame.Angles(kick, 0, shake))
-                elseif n == "LeftHip" then pose(j, CFrame.Angles(-kick, 0, -shake))
-                elseif n == "Right Hip" then pose(j, CFrame.Angles(0, shake, kick))
-                elseif n == "Left Hip" then pose(j, CFrame.Angles(0, -shake, kick))
+do -- AUTO KOIN: ulang submit, hasilnya dibaca dari leaderstats (nilai dari server)
+    local running, thread, ready = false, nil, false
+    local page = pages.plus
+    local parts, prompts = {}, {}
+    local delay, double, setAuto = 2, false, nil
+    section(page, "AUTO KOIN", YEL)
+    local status = infoCard(page, "Berdiri di tombol/area submit, lalu tekan SET SUBMIT.", 46, WHITE)
+
+    local function coinValue()
+        local ls = player:FindFirstChild("leaderstats")
+        if not ls then return nil end
+        local pick
+        for _, v in ipairs(ls:GetChildren()) do
+            if v:IsA("ValueBase") then
+                local n = v.Name:lower()
+                if n:find("coin") or n:find("koin") or n:find("money") or n:find("uang") or n:find("cash") then
+                    pick = v; break
                 end
+                if not pick and tonumber(v.Value) then pick = v end
             end
         end
+        if pick then return tonumber(pick.Value), pick.Name end
+        return nil
+    end
+
+    local function setSubmit()
+        local c, rp = getChar()
+        if not rp then notify("No character"); return end
+        table.clear(parts); table.clear(prompts)
+        local params = OverlapParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { c, worldFolder }
+        -- hanya SATU part: utamakan nama yang mirip submit, sisanya yang terdekat
+        local best, bestScore = nil, math.huge
+        for _, part in ipairs(workspace:GetPartBoundsInBox(rp.CFrame, Vector3.new(6, 9, 6), params)) do
+            if part:FindFirstChildOfClass("TouchTransmitter") then
+                local n = part.Name:lower()
+                local score = (part.Position - rp.Position).Magnitude
+                if n:find("submit") or n:find("sell") or n:find("claim") or n:find("finish") or n:find("reward") then
+                    score = score - 1000
+                end
+                if score < bestScore then best, bestScore = part, score end
+            end
+            for _, d in ipairs(part:GetDescendants()) do
+                if d:IsA("ProximityPrompt") and #prompts == 0 then table.insert(prompts, d) end
+            end
+        end
+        if best then table.insert(parts, best) end
+        ready = (best ~= nil and firetouchinterest ~= nil) or (#prompts > 0 and fireproximityprompt ~= nil)
+        status.Text = ready and ("Submit: " .. (best and best.Name or "prompt")) or "Submit tidak terdeteksi / executor tidak mendukung."
+    end
+
+    local function stop()
+        running = false
+        if thread then task.cancel(thread); thread = nil end
+    end
+
+    -- tidak memindahkan karakter sama sekali
+    local function submitOnce()
+        local _, rp, hum = getChar()
+        if not (rp and hum) or hum.Health <= 0 then return false end
+        local fired = false
+        for _ = 1, double and 2 or 1 do
+            for _, part in ipairs(parts) do
+                if firetouchinterest and part.Parent and rp.Parent then
+                    firetouchinterest(rp, part, 0); task.wait(); firetouchinterest(rp, part, 1); fired = true
+                end
+            end
+            for _, prompt in ipairs(prompts) do
+                if fireproximityprompt and prompt.Parent then fireproximityprompt(prompt); fired = true end
+            end
+        end
+        return fired
+    end
+
+    local function start()
+        stop()
+        if not ready then notify("Tekan SET SUBMIT dulu"); setAuto(false, true); return end
+        running = true
+        thread = task.spawn(function()
+            local first, statName = coinValue()
+            local count, last, dry = 0, first, 0
+            while running and alive do
+                if submitOnce() then
+                    count = count + 1
+                    task.wait(delay)
+                    local now = coinValue()
+                    if now and first then
+                        dry = now > last and 0 or dry + 1
+                        last = now
+                        status.Text = "Submit: " .. count .. "x | " .. statName .. ": " .. now .. " (+" .. (now - first) .. ")"
+                        if dry == 5 then notify("Koin tidak nambah: server menolak atau masih cooldown") end
+                    else
+                        status.Text = "Submit: " .. count .. "x | nilai koin tidak terbaca"
+                    end
+                else task.wait(1) end
+            end
+        end)
+    end
+
+    buttons(page, { { "SET SUBMIT", GREEN, setSubmit } })
+    setAuto = toggle(page, "Auto Koin", "Ulang submit terus sampai dimatikan.", false,
+        function(v) if v then start() else stop() end end)
+    toggle(page, "Submit 2x", "Kirim dua kali. Dobel hanya kalau server tidak menahan.", false, function(v) double = v end)
+    slider(page, "Jeda submit (detik)", 1, 15, delay, function(v) delay = v end)
+    table.insert(cleanups, stop)
+end
+
+do -- PLUS
+    local page = pages.plus
+    section(page, "GERAK", PINK)
+    local noclip, changed = false, {}
+    local function setNoclip(v)
+        noclip = v
+        if not v then
+            for part in pairs(changed) do if part.Parent then part.CanCollide = true end end
+            table.clear(changed)
+        end
+    end
+    connect(RunService.Stepped, function()
+        local c = noclip and player.Character
+        if not c then return end
+        for _, part in ipairs(c:GetDescendants()) do
+            if part:IsA("BasePart") and part.CanCollide then changed[part] = true; part.CanCollide = false end
+        end
     end)
-    connect(player.CharacterAdded, function() setActive(false) end)
-    table.insert(cleanups, function() setActive(false) end)
-    section(pages.survival, "TENDANG", PINK)
-    toggle(pages.survival, "Tendang", "Show the TENDANG button. Visual spin on your screen only.", false, function(v)
-        btn.Visible = v
-        if not v then setActive(false) end
+    toggle(page, "Noclip", "Tembus tembok dan objek.", false, setNoclip)
+    local infJump = false
+    connect(UserInputService.JumpRequest, function()
+        local _, _, hum = getChar()
+        if infJump and hum and hum.Health > 0 then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
     end)
+    toggle(page, "Infinite Jump", "Lompat lagi di udara.", false, function(v) infJump = v end)
+
+    local tapTp = false
+    local function tapTeleport(pos)
+        local c, rp = getChar()
+        if not (tapTp and rp) then return end
+        local ray = workspace.CurrentCamera:ScreenPointToRay(pos.X, pos.Y)
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { c, worldFolder }
+        local hit = workspace:Raycast(ray.Origin, ray.Direction * 1000, params)
+        if hit then moveRoot(rp, rp.CFrame.Rotation + hit.Position + Vector3.new(0, 4, 0)) end
+    end
+    connect(UserInputService.TouchTapInWorld, function(pos, processed) if not processed then tapTeleport(pos) end end)
+    connect(UserInputService.InputBegan, function(input, processed)
+        if not processed and input.UserInputType == Enum.UserInputType.MouseButton1 then tapTeleport(input.Position) end
+    end)
+    toggle(page, "Tap Teleport", "Ketuk tanah untuk pindah ke sana.", false, function(v) tapTp = v end)
+
+    local saved
+    local function setBright(v)
+        if v and not saved then
+            saved = { Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient,
+                Brightness = Lighting.Brightness, GlobalShadows = Lighting.GlobalShadows, FogEnd = Lighting.FogEnd }
+            Lighting.Ambient = Color3.new(1, 1, 1); Lighting.OutdoorAmbient = Color3.new(1, 1, 1)
+            Lighting.Brightness = 2; Lighting.GlobalShadows = false; Lighting.FogEnd = 100000
+        elseif not v and saved then
+            for k, value in pairs(saved) do Lighting[k] = value end
+            saved = nil
+        end
+    end
+    toggle(page, "Fullbright", "Terang total, tanpa bayangan dan kabut.", false, setBright)
+
+    section(page, "KAMERA & DUNIA", CYAN)
+    local cam, baseFov, baseGravity = workspace.CurrentCamera, workspace.CurrentCamera.FieldOfView, workspace.Gravity
+    slider(page, "Camera FOV", 40, 120, baseFov, function(v) cam.FieldOfView = v end)
+    slider(page, "Gravity", 20, 250, baseGravity, function(v) workspace.Gravity = v end)
+    table.insert(cleanups, function()
+        setNoclip(false); setBright(false)
+        cam.FieldOfView = baseFov; workspace.Gravity = baseGravity
+    end)
+end
+
+do -- PLUS: TOOLS
+    local page = pages.plus
+    section(page, "TOOLS TAMBAHAN", YEL)
+
+    -- Instant Interact: tombol tahan jadi sekali tekan
+    local instant, holds = false, {}
+    local function quick(o)
+        if instant and o:IsA("ProximityPrompt") and holds[o] == nil then holds[o] = o.HoldDuration; o.HoldDuration = 0 end
+    end
+    local function setInstant(v)
+        instant = v
+        if v then for _, o in ipairs(workspace:GetDescendants()) do quick(o) end
+        else
+            for o, d in pairs(holds) do if o.Parent then o.HoldDuration = d end end
+            table.clear(holds)
+        end
+    end
+    connect(workspace.DescendantAdded, quick)
+    toggle(page, "Instant Interact", "Tombol tahan jadi langsung.", false, setInstant)
+
+    -- Air Walk: pijakan transparan di bawah kaki
+    local floor
+    local function setAir(v)
+        if floor then floor:Destroy(); floor = nil end
+        local _, rp, hum = getChar()
+        if not (v and rp and hum) then return end
+        local drop = rp.Size.Y / 2 + (hum.RigType == Enum.HumanoidRigType.R15 and hum.HipHeight or 2)
+        local y = rp.Position.Y - drop - 0.5
+        floor = make("Part", { Anchored = true, Transparency = 0.7, Color = YEL, Size = Vector3.new(8, 1, 8),
+            CFrame = CFrame.new(rp.Position.X, y, rp.Position.Z) }, worldFolder)
+    end
+    connect(RunService.Heartbeat, function()
+        local _, rp = getChar()
+        if floor and rp then floor.CFrame = CFrame.new(rp.Position.X, floor.Position.Y, rp.Position.Z) end
+    end)
+    toggle(page, "Air Walk", "Jalan di udara di ketinggian sekarang.", false, setAir)
+
+    -- FPS Boost: material polos, bisa dikembalikan
+    local materials = {}
+    local function setBoost(v)
+        if v then
+            for _, o in ipairs(workspace:GetDescendants()) do
+                if o:IsA("BasePart") and not o:IsA("Terrain") and not o:IsDescendantOf(worldFolder) then
+                    materials[o] = { o.Material, o.CastShadow }
+                    o.Material = Enum.Material.SmoothPlastic; o.CastShadow = false
+                end
+            end
+        else
+            for o, m in pairs(materials) do if o.Parent then o.Material, o.CastShadow = m[1], m[2] end end
+            table.clear(materials)
+        end
+    end
+    toggle(page, "FPS Boost", "Grafis polos biar lancar.", false, setBoost)
+
+    local watching = 0
+    local function spectate()
+        local others = {}
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= player and p.Character and p.Character:FindFirstChildOfClass("Humanoid") then table.insert(others, p) end
+        end
+        if #others == 0 then notify("Tidak ada player lain"); return end
+        watching = watching % #others + 1
+        workspace.CurrentCamera.CameraSubject = others[watching].Character:FindFirstChildOfClass("Humanoid")
+        notify("Spectate: " .. others[watching].Name)
+    end
+    local function unspectate()
+        local _, _, hum = getChar()
+        if hum then workspace.CurrentCamera.CameraSubject = hum end
+    end
+    buttons(page, { { "Spectate Next", CYAN, spectate }, { "Stop Spectate", WHITE, unspectate } })
+
+    local spot
+    buttons(page, {
+        { "Dash Maju", GREEN, function()
+            local _, rp = getChar()
+            if rp then moveRoot(rp, rp.CFrame + rp.CFrame.LookVector * 20) end
+        end },
+        { "Simpan Titik", CYAN, function()
+            local _, rp = getChar()
+            if rp then spot = rp.CFrame; notify("Titik disimpan") end
+        end },
+        { "Balik ke Titik", YEL, function()
+            local _, rp = getChar()
+            if rp and spot then moveRoot(rp, spot) else notify("Belum ada titik") end
+        end },
+    })
+    buttons(page, { { "Server Hop (cari server lain)", ORANGE, function()
+        task.spawn(function()
+            local body = httpGet("https://games.roblox.com/v1/games/" .. game.PlaceId .. "/servers/Public?limit=100")
+            local ok, data = pcall(function() return HttpService:JSONDecode(body) end)
+            local options = {}
+            for _, sv in ipairs(ok and type(data) == "table" and data.data or {}) do
+                if sv.id ~= game.JobId and (sv.playing or 0) < (sv.maxPlayers or 0) then table.insert(options, sv.id) end
+            end
+            if #options == 0 then notify("Server lain tidak ditemukan"); return end
+            local moved = pcall(function()
+                TeleportService:TeleportToPlaceInstance(game.PlaceId, options[math.random(#options)], player)
+            end)
+            if not moved then notify("Server hop gagal") end
+        end)
+    end } }, 36)
+
+    connect(player.CharacterAdded, function() if floor then floor:Destroy(); floor = nil end end)
+    table.insert(cleanups, function() setInstant(false); setAir(false); setBoost(false); unspectate() end)
 end
 
 do -- SURVIVAL
@@ -2446,6 +2631,30 @@ do -- EXTRA
         end)
     end
 
+    section(page, "IMPORT PLAYLIST", GREEN)
+    local ic = card(page, 140, WHITE)
+    local bulk = textBox(ic, "Tempel judul lagu, satu baris satu lagu...", { Size = UDim2.new(1, -16, 0, 96),
+        Position = UDim2.new(0, 8, 0, 6), MultiLine = true, TextWrapped = true,
+        TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top })
+    local function import(text)
+        local have, added = {}, 0
+        for _, t in ipairs(state.playlist) do have[t.title:lower()] = true end
+        for _, title in ipairs(parseTitles(text)) do
+            if not have[title:lower()] then
+                table.insert(state.playlist, { title = title, query = title, urls = {} })
+                added = added + 1
+            end
+        end
+        if added > 0 then musicUI.refresh(); markDirty() end
+        notify(added .. " lagu ditambahkan ke playlist")
+    end
+    button(ic, "IMPORT", GREEN, function() import(bulk.Text); bulk.Text = "" end,
+        { Size = UDim2.new(0.5, -12, 0, 28), Position = UDim2.new(0, 8, 0, 106) })
+    button(ic, "DARI CLIPBOARD", CYAN, function()
+        local ok, raw = pcall(function() return getclipboard() end)
+        if ok and type(raw) == "string" and raw ~= "" then import(raw) else notify("Clipboard tidak terbaca") end
+    end, { Size = UDim2.new(0.5, -12, 0, 28), Position = UDim2.new(0.5, 4, 0, 106) })
+
     section(page, "MISC", YEL)
     musicUI.syncBar = toggle(page, "Dynamic Bar", "Show the music bar on screen.", true,
         function(v) musicUI.setBar(v) end)
@@ -2572,7 +2781,7 @@ end
 -- Fitur yang mengubah posisi (Fly, Hide, Auto CP, Auto Fishing) sengaja tidak disimpan
 cenchSavedToggles = { "ESP", "Aimlock Head", "Team Check", "Wall Check", "Anti-AFK", "Anti-Ragdoll",
     "Anti Fling", "Auto Respawn", "Respawn to Highest CP", "AutoWalk Loop", "Auto CP Instant",
-    "Tendang", "Dynamic Bar", "Shortcut Buttons" }
+    "Dynamic Bar", "Shortcut Buttons" }
 local DATA_FILE = "cench_data_" .. game.PlaceId .. ".json"
 local USER_FILE = "cench_user.json"
 local function persist()
