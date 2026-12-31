@@ -431,7 +431,11 @@ local function selectTab(id)
         b.TextColor3 = (k == id) and TEXT or SUB
     end
 end
-for i, name in ipairs({ "HOME", "SURVIVAL", "RECORD", "FISHING", "VISUAL", "UTILITY", "EXTRA", "PLUS", "HORROR" }) do
+for i, name in ipairs((function()
+    local names = { "HOME", "SURVIVAL", "RECORD", "FISHING", "VISUAL", "UTILITY", "EXTRA", "PLUS", "HORROR" }
+    if game.PlaceId == 189707 then table.insert(names, 2, "NDS") end
+    return names
+end)()) do
     local id = name:lower()
     tabButtons[id] = button(sidebar, name, WHITE, function() selectTab(id) end,
         { Size = UDim2.new(1, 0, 0, 30), LayoutOrder = i, TextSize = 10, TextXAlignment = Enum.TextXAlignment.Left })
@@ -771,7 +775,7 @@ local function protectStep()
             rp.AssemblyLinearVelocity = Vector3.zero
         end
     end
-    if (state.kickImmuneEnabled or state.antiRagdoll) and not state.flyEnabled and hum.PlatformStand then
+    if (state.kickImmuneEnabled or state.antiRagdoll) and not state.flyEnabled and not state.spinning and hum.PlatformStand then
         hum.PlatformStand = false
     end
     if state.antiRagdoll then
@@ -1491,6 +1495,9 @@ local function loadPoster(track, myRequest)
     end)
 end
 local function startSound(soundId, track, myRequest)
+    for _, o in ipairs(SoundService:GetChildren()) do
+        if o.Name == "Cench_Music" then o:Destroy() end
+    end
     local snd = make("Sound", { Name = "Cench_Music", SoundId = soundId, Volume = state.musicVolume,
         Looped = state.musicLoop }, SoundService)
     local began = os.clock()
@@ -1583,14 +1590,17 @@ local original = {
     ClockTime = Lighting.ClockTime, Brightness = Lighting.Brightness, GlobalShadows = Lighting.GlobalShadows,
     Ambient = Lighting.Ambient, OutdoorAmbient = Lighting.OutdoorAmbient,
     ExposureCompensation = Lighting.ExposureCompensation,
+    EnvironmentDiffuseScale = Lighting.EnvironmentDiffuseScale,
+    EnvironmentSpecularScale = Lighting.EnvironmentSpecularScale,
 }
+local airAsli = workspace.Terrain.WaterReflectance
 local themeFx, hiddenFx, disabledFx = {}, {}, {}
 local PRESETS = {
     { "Realis", "Afternoon light, shadows and soft bloom. For strong phones.", 15, 2.5, true, { 255, 250, 245 }, 0.15, 0.30, 0.25 },
     { "MC Kentang", "No shadows, no particles. Best for low-end phones.", 12, 1.5, false, { 255, 255, 255 }, -0.2, 0.1, 0 },
     { "Sakura", "Pink mood with glowing bloom. Medium to strong phones.", 14, 2, true, { 255, 190, 210 }, 0.1, 0.3, 0.7 },
     { "Senja", "Golden sunset with sun rays.", 17.6, 2.2, true, { 255, 214, 180 }, 0.18, 0.32, 0.45 },
-    { "Malam", "Blue night. Darker view.", 0, 2, true, { 150, 170, 255 }, 0, 0.25, 0.2 },
+    { "Malam", "Blue night, still easy to see.", 0, 2, true, { 150, 170, 255 }, 0, 0.25, 0.2 },
     { "Pagi", "Soft morning light.", 7, 2, true, { 255, 240, 220 }, 0.05, 0.25, 0.2 },
     { "Siang", "Bright clear noon, rich color.", 13.2, 2.6, true, { 255, 253, 248 }, 0.16, 0.24, 0.2 },
 }
@@ -1603,6 +1613,7 @@ local function resetGraphics()
     for obj in pairs(disabledFx) do pcall(function() obj.Enabled = true end) end
     disabledFx = {}
     for k, v in pairs(original) do Lighting[k] = v end
+    workspace.Terrain.WaterReflectance = airAsli
 end
 local function disableFx(obj)
     if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Smoke") or obj:IsA("Fire")
@@ -1642,6 +1653,35 @@ local function applyTheme(name)
             Lighting.OutdoorAmbient = Color3.fromRGB(140, 145, 155)
             Lighting.ExposureCompensation = 0.05
             table.insert(themeFx, make("SunRaysEffect", { Intensity = 0.05, Spread = 0.6 }, Lighting))
+        end
+        if name ~= "MC Kentang" then
+            -- nuansa referensi: glow lembut, kabut tipis, warna hidup, pantulan
+            Lighting.EnvironmentDiffuseScale = 1
+            Lighting.EnvironmentSpecularScale = 1
+            workspace.Terrain.WaterReflectance = 1
+            bloom.Intensity = math.max(bloom.Intensity, 0.55); bloom.Size = 30; bloom.Threshold = 1.05
+            cc.Saturation = math.max(cc.Saturation, 0.18); cc.Contrast = math.max(cc.Contrast, 0.1)
+            atmo.Haze = math.max(atmo.Haze, 1.2)
+            if name ~= "Senja" and name ~= "Siang" then
+                table.insert(themeFx, make("SunRaysEffect", { Intensity = 0.08, Spread = 0.75 }, Lighting))
+            end
+        end
+        if name == "Realis" then
+            Lighting.ClockTime = 15.6; Lighting.Brightness = 2.3; Lighting.ExposureCompensation = 0.1
+            Lighting.OutdoorAmbient = Color3.fromRGB(125, 135, 125)
+            Lighting.Ambient = Color3.fromRGB(80, 85, 90)
+            cc.TintColor = Color3.fromRGB(250, 248, 238); cc.Saturation = 0.2; cc.Contrast = 0.18
+            atmo.Density = 0.32; atmo.Haze = 1.6; atmo.Glare = 0.3
+            atmo.Color = Color3.fromRGB(190, 208, 200); atmo.Decay = Color3.fromRGB(105, 120, 110)
+            bloom.Intensity = 0.75; bloom.Size = 36; bloom.Threshold = 0.98
+        elseif name == "Malam" then
+            -- tetap malam, tapi karakter dan tanah masih jelas
+            Lighting.Brightness = 2.8; Lighting.ExposureCompensation = 0.35
+            Lighting.OutdoorAmbient = Color3.fromRGB(120, 135, 180)
+            Lighting.Ambient = Color3.fromRGB(85, 95, 135)
+            cc.TintColor = Color3.fromRGB(185, 200, 255); cc.Contrast = 0.08; cc.Saturation = 0.15
+            atmo.Density = 0.22; atmo.Color = Color3.fromRGB(90, 110, 165); atmo.Decay = Color3.fromRGB(50, 60, 100)
+            bloom.Intensity = 0.8; bloom.Threshold = 0.95
         end
         if name == "MC Kentang" then
             bloom.Enabled = false
@@ -1876,67 +1916,91 @@ do -- HIDE: posisi yang terkirim ke server digeser jauh ke atas, di layar sendir
     connect(player.CharacterAdded, function() state.hidden = false; movedRoot = nil; setHide(false, true) end)
 end
 
-do -- GAYA: tombol SPIN tunggal, efek visual lokal, tidak mendorong pemain lain
-    local SPIN_SPEED = 30 -- radian per detik
-    local BOOM_EVERY = 0.35
-    local on, angle, lastBoom, fx = false, 0, 0, {}
-    local TweenService = game:GetService("TweenService")
+;(function() -- MUTAR TENGKURAP: putaran asli (terlihat pemain lain), tanpa velocity putar jadi tidak melempar
+    local SPIN_SPEED = 18 -- radian per detik
+    local HEIGHT = 1.5 -- tinggi pusat badan di atas lantai
+    local on, angle, ignored = false, 0, {}
+    local JARAK_BADAN = 2 -- jarak pusat ke pusat saat dua badan bersentuhan
+    -- PISAH BEGIN: buang gerak yang mendekati (dx, dz) = arah dari lawan ke kita
+    local function pisah(dx, dz, vx, vz, minD)
+        local d = math.sqrt(dx * dx + dz * dz)
+        if d >= minD then return vx, vz end
+        local nx, nz = 1, 0
+        if d > 1e-3 then nx, nz = dx / d, dz / d end
+        local dekat = vx * nx + vz * nz
+        local dorong = (minD - d) * 10 -- hanya badan sendiri yang digeser keluar
+        if dekat < dorong then
+            vx = vx + (dorong - dekat) * nx
+            vz = vz + (dorong - dekat) * nz
+        end
+        return vx, vz
+    end
+    -- PISAH END
     local btn = make("TextButton", { Size = UDim2.new(0, 76, 0, 76), Position = UDim2.new(1, -190, 0.5, -20),
-        BackgroundColor3 = Color3.fromRGB(10, 10, 12), TextColor3 = Color3.new(1, 1, 1),
-        Text = "TENDANG", TextSize = 12, Font = Enum.Font.GothamBlack, AutoButtonColor = false,
-        Visible = false, ZIndex = 20 }, gui)
+        BackgroundColor3 = Color3.fromRGB(10, 10, 12), TextColor3 = TEXT, Text = "MUTAR", TextSize = 12,
+        Font = Enum.Font.GothamBlack, AutoButtonColor = false, Visible = false, ZIndex = 20 }, gui)
     make("UICorner", { CornerRadius = UDim.new(1, 0) }, btn)
-    local stroke = make("UIStroke", { Thickness = 3, Color = Color3.fromRGB(255, 60, 160),
+    make("UIStroke", { Thickness = 3, Color = Color3.fromRGB(255, 60, 160),
         ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, btn)
 
-    local function joint()
-        local char = player.Character
-        if not char then return nil end
-        for _, j in ipairs(char:GetDescendants()) do
-            if (j:IsA("Motor6D") or j.ClassName == "AnimationConstraint")
-                and (j.Name == "Root" or j.Name == "RootJoint") then return j end
-        end
-        return nil
-    end
-
-    local function boom(pos, size)
-        local p = make("Part", { Shape = Enum.PartType.Cylinder, Anchored = true, CanCollide = false,
-            CanTouch = false, CanQuery = false, CastShadow = false, Material = Enum.Material.Neon,
-            Color = Color3.fromHSV((os.clock() * 0.7) % 1, 0.8, 1), Transparency = 0.35,
-            Size = Vector3.new(0.2, 2, 2), CFrame = CFrame.new(pos) * CFrame.Angles(0, 0, math.rad(90)) },
-            workspace.CurrentCamera)
-        TweenService:Create(p, TweenInfo.new(0.45), { Size = Vector3.new(0.2, size, size), Transparency = 1 }):Play()
-        game:GetService("Debris"):AddItem(p, 0.5)
-    end
-
     local function stop()
-        on = false
-        btn.Text = "TENDANG"
-        for _, o in ipairs(fx) do o:Destroy() end
-        fx = {}
-        local j = joint()
-        if j then j.Transform = CFrame.new() end
-        local _, _, hum = getChar()
-        if hum then hum.CameraOffset = Vector3.new() end
+        if not on then return end
+        on = false; state.spinning = false
+        btn.Text = "MUTAR"
+        for part in pairs(ignored) do if part.Parent then part.CanCollide = true end end
+        ignored = {}
+        local _, rp, hum = getChar()
+        if rp and hum then
+            local look = workspace.CurrentCamera.CFrame.LookVector
+            local flat = Vector3.new(look.X, 0, look.Z)
+            if flat.Magnitude < 0.01 then flat = Vector3.new(0, 0, -1) end
+            rp.CFrame = CFrame.lookAt(rp.Position + Vector3.new(0, 2, 0), rp.Position + Vector3.new(0, 2, 0) + flat.Unit)
+            hum.PlatformStand = false
+            hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+        end
     end
-
     local function start()
         local _, rp, hum = getChar()
         if not (rp and hum) or hum.Health <= 0 then return end
-        on = true
+        if state.flyEnabled then notify("Matikan Fly dulu"); return end
+        on = true; state.spinning = true
         btn.Text = "STOP"
-        local a0 = make("Attachment", { Position = Vector3.new(0, 2, 0) }, rp)
-        local a1 = make("Attachment", { Position = Vector3.new(0, -2.5, 0) }, rp)
-        local trail = make("Trail", { Attachment0 = a0, Attachment1 = a1, Lifetime = 0.5, LightEmission = 1,
-            Color = ColorSequence.new(Color3.fromRGB(255, 60, 160), Color3.fromRGB(60, 220, 255)),
-            Transparency = NumberSequence.new(0, 1) }, rp)
-        local sparks = make("ParticleEmitter", { Rate = 120, Lifetime = NumberRange.new(0.3, 0.7),
-            Speed = NumberRange.new(14, 26), SpreadAngle = Vector2.new(180, 180), LightEmission = 1,
-            Size = NumberSequence.new(1.2, 0),
-            Color = ColorSequence.new(Color3.fromRGB(255, 200, 40), Color3.fromRGB(255, 40, 80)) }, rp)
-        fx = { a0, a1, trail, sparks }
-        boom(rp.Position - Vector3.new(0, 2.5, 0), 40)
     end
+
+    connect(RunService.Stepped, function(_, dt)
+        if not on then return end
+        local c, rp, hum = getChar()
+        if not (rp and hum) or hum.Health <= 0 or state.flyEnabled then stop(); return end
+        hum.PlatformStand = true
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= player and p.Character then
+                for _, part in ipairs(p.Character:GetChildren()) do
+                    if part:IsA("BasePart") and part.CanCollide then ignored[part] = true; part.CanCollide = false end
+                end
+            end
+        end
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { c, worldFolder }
+        params.RespectCanCollide = true
+        local hit = workspace:Raycast(rp.Position, Vector3.new(0, -8, 0), params)
+        local vy = rp.AssemblyLinearVelocity.Y
+        if hit then vy = math.clamp((hit.Position.Y + HEIGHT - rp.Position.Y) * 12, -30, 30) end
+        local move = hum.MoveDirection * hum.WalkSpeed
+        angle = (angle + SPIN_SPEED * dt) % (math.pi * 2)
+        -- rebahan menghadap bawah, lalu diputar pada sumbu tegak
+        rp.CFrame = CFrame.new(rp.Position) * CFrame.Angles(0, angle, 0) * CFrame.Angles(-math.pi / 2, 0, 0)
+        rp.AssemblyAngularVelocity = Vector3.zero
+        local vx, vz = move.X, move.Z
+        for _, p in ipairs(Players:GetPlayers()) do
+            local r = p ~= player and playerRoot(p)
+            if r and math.abs(r.Position.Y - rp.Position.Y) < 5 then
+                local d = rp.Position - r.Position
+                vx, vz = pisah(d.X, d.Z, vx, vz, JARAK_BADAN)
+            end
+        end
+        rp.AssemblyLinearVelocity = Vector3.new(vx, vy, vz)
+    end)
 
     local startPos, moved = nil, false
     draggable(btn, function() startPos = btn.Position; moved = false end, function(d)
@@ -1949,33 +2013,13 @@ do -- GAYA: tombol SPIN tunggal, efek visual lokal, tidak mendorong pemain lain
         if moved then moved = false; return end
         if on then stop() else start() end
     end)
-
-    connect(RunService.Stepped, function(_, dt)
-        if not on then return end
-        local _, rp, hum = getChar()
-        if not (rp and hum) or hum.Health <= 0 then stop(); return end
-        angle = (angle + SPIN_SPEED * dt) % (math.pi * 2)
-        stroke.Color = Color3.fromHSV((os.clock() * 0.7) % 1, 0.8, 1)
-        local j = joint()
-        if j then
-            -- hanya visual: badan muter, root tetap, jadi analog normal
-            if j.Name == "RootJoint" then j.Transform = CFrame.Angles(0, 0, angle)
-            else j.Transform = CFrame.Angles(0, angle, 0) end
-        end
-        hum.CameraOffset = Vector3.new(math.random(-10, 10) / 60, math.random(-10, 10) / 60, 0)
-        if os.clock() - lastBoom > BOOM_EVERY then
-            lastBoom = os.clock()
-            boom(rp.Position - Vector3.new(0, 2.5, 0), 24)
-        end
-    end)
-    connect(player.CharacterAdded, stop)
+    connect(player.CharacterAdded, function() on = false; state.spinning = false; ignored = {}; btn.Text = "MUTAR" end)
     table.insert(cleanups, stop)
-    section(pages.survival, "⚔ MENU SENJATA", PINK)
-    make("UIGradient", { Rotation = 45, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(255, 90, 160)) }, btn)
-    infoCard(pages.survival, "🦵 TENDANG: tombol bulat, bisa digeser. Gaya visual, gak kena pemain lain.", 34, WHITE)
-    toggle(pages.survival, "Tombol Tendang", "Muter + efek neon.", false,
+    section(pages.survival, "MUTAR TENGKURAP", PINK)
+    infoCard(pages.survival, "Tombol bulat bisa digeser. Diam di tempat, jalan pakai analog. Tidak mementalkan pemain.", 34, WHITE)
+    toggle(pages.survival, "Tombol Mutar", "Badan tengkurap sambil berputar.", false,
         function(v) btn.Visible = v; if not v then stop() end end)
-end
+end)()
 
 do -- SURVIVAL
     local page = pages.survival
@@ -2319,14 +2363,31 @@ do -- EXTRA
         end
     end
     musicUI.status = function(text) status.Text = text end
+    local function kunciLagu(t)
+        local judul = string.lower((t.title:gsub("%s+", " ")))
+        if judul == "unknown" or judul == "direct link" then return tostring(t.urls[1]) end
+        return judul
+    end
+    local function rapikanPlaylist()
+        local ada, bersih = {}, {}
+        for _, t in ipairs(state.playlist) do
+            local k = kunciLagu(t)
+            if not ada[k] then ada[k] = true; table.insert(bersih, t) end
+        end
+        if #bersih ~= #state.playlist then state.playlist = bersih; markDirty() end
+        return ada
+    end
     musicUI.refresh = function()
+        rapikanPlaylist()
         fillList(results, state.musicResults, "SAVE", function(_, track)
-            if table.find(state.playlist, track) then notify("Already saved"); return end
+            if rapikanPlaylist()[kunciLagu(track)] then notify("Already saved"); return end
             table.insert(state.playlist, track); musicUI.refresh(); markDirty(); notify("Added to playlist")
+            if cenchPersist then cenchPersist() end
             task.spawn(function() if fetchTrack(track) then markDirty() end end)
         end)
         fillList(playlist, state.playlist, "DEL", function(i)
             table.remove(state.playlist, i); musicUI.refresh(); markDirty()
+            if cenchPersist then cenchPersist() end
         end)
     end
 
@@ -2358,7 +2419,7 @@ do -- TOMBOL PINTAS
         function(v) row.Visible = v end)
 end
 
-do -- HOROR: ESP killer ungu + grafik ultra
+;(function() -- HOROR: ESP killer ungu + grafik ultra
     local page = pages.horror
     local UNGU = Color3.fromRGB(175, 0, 255)
     local KATA_TIM = { "killer", "murder", "beast", "monster", "hunter", "slasher" }
@@ -2475,18 +2536,38 @@ do -- HOROR: ESP killer ungu + grafik ultra
         if nama then manual[nama] = true; lastScan = 0; notify("Killer: " .. nama) end
     end }, { "Reset Tanda", WHITE, function() manual = {}; lastScan = 0; hapusSemua() end } })
 
-    -- GRAFIK ULTRA
-    local lama, lamaPart, efek, lamaTech = {}, {}, {}, nil
+    -- GRAFIK ULTRA + REFLEKSI
+    local lama, lamaPart, efek, lamaTech, lamaAir = {}, {}, {}, nil, nil
+    local pantau = {}
+    local KILAU = { [Enum.Material.Glass] = 0.3, [Enum.Material.Metal] = 0.22,
+        [Enum.Material.DiamondPlate] = 0.2, [Enum.Material.Ice] = 0.2, [Enum.Material.Marble] = 0.18 }
+    local KILAU_LAIN = 0.08
+    local function karakter(o)
+        local m = o:FindFirstAncestorOfClass("Model")
+        while m do
+            if m:FindFirstChildOfClass("Humanoid") then return true end
+            m = m:FindFirstAncestorOfClass("Model")
+        end
+        return false
+    end
+    local function kilapkan(o)
+        if lamaPart[o] or not o:IsA("BasePart") or o:IsA("Terrain") or o.Transparency >= 0.9
+            or o.Material == Enum.Material.Neon or o.Material == Enum.Material.ForceField
+            or o:IsDescendantOf(worldFolder) or karakter(o) then return end
+        lamaPart[o] = o.Reflectance
+        o.Reflectance = math.max(o.Reflectance, KILAU[o.Material] or KILAU_LAIN)
+    end
     local function ultra(v)
         if not v then
+            for _, c in ipairs(pantau) do c:Disconnect() end
+            pantau = {}
             for _, e in ipairs(efek) do e:Destroy() end
             efek = {}
             for k, val in pairs(lama) do Lighting[k] = val end
             lama = {}
-            for part, r in pairs(lamaPart) do
-                if part.Parent then part.Reflectance = r end
-            end
+            for part, r in pairs(lamaPart) do part.Reflectance = r end
             lamaPart = {}
+            if lamaAir then workspace.Terrain.WaterReflectance = lamaAir; lamaAir = nil end
             if lamaTech then pcall(sethiddenproperty, Lighting, "Technology", lamaTech); lamaTech = nil end
             return
         end
@@ -2501,23 +2582,168 @@ do -- HOROR: ESP killer ungu + grafik ultra
             end)
         end
         efek = {
-            make("ColorCorrectionEffect", { Contrast = 0.16, Saturation = 0.15 }, Lighting),
-            make("BloomEffect", { Intensity = 0.35, Size = 24, Threshold = 1.1 }, Lighting),
-            make("SunRaysEffect", { Intensity = 0.07, Spread = 0.7 }, Lighting),
+            make("ColorCorrectionEffect", { Contrast = 0.16, Saturation = 0.18 }, Lighting),
+            make("BloomEffect", { Intensity = 0.4, Size = 24, Threshold = 1.1 }, Lighting),
+            make("SunRaysEffect", { Intensity = 0.08, Spread = 0.7 }, Lighting),
         }
-        for _, o in ipairs(workspace:GetDescendants()) do
-            if o:IsA("BasePart") and not o:IsA("Terrain") and o.Anchored and o.Transparency < 0.5
-                and not o:IsDescendantOf(worldFolder) then
-                lamaPart[o] = o.Reflectance
-                o.Reflectance = math.max(o.Reflectance, 0.07)
+        lamaAir = workspace.Terrain.WaterReflectance
+        workspace.Terrain.WaterReflectance = 1
+        for _, o in ipairs(workspace:GetDescendants()) do kilapkan(o) end
+        -- map NDS ganti tiap ronde, jadi part baru ikut dikilapkan
+        pantau = {
+            connect(workspace.DescendantAdded, kilapkan),
+            connect(workspace.DescendantRemoving, function(o)
+                local r = lamaPart[o]
+                if r then o.Reflectance = r; lamaPart[o] = nil end
+            end),
+        }
+    end
+    section(pages.home, "GRAFIK ULTRA", CYAN)
+    toggle(pages.home, "Grafik Ultra", "Shadow halus, bloom, sinar, refleksi.", false, ultra)
+
+    -- AUTO KILLER + ALARM KILLER
+    local autoKill, alarm, setAutoKill = false, false, nil
+    local RANGE, STUCK_SKIP = 6, 15
+
+    local function peranKiller()
+        local role = player:GetAttribute("Role")
+        return (player.Team and cocok(player.Team.Name, KATA_TIM)) or (role and cocok(tostring(role), KATA_TIM))
+    end
+    local function senjataKu()
+        local bebas = peranKiller()
+        for _, box in ipairs({ player.Character, player:FindFirstChildOfClass("Backpack") }) do
+            for _, t in ipairs(box:GetChildren()) do
+                if t:IsA("Tool") and (bebas or cocok(t.Name, KATA_SENJATA)) then return t end
             end
         end
+        return nil
     end
-    section(page, "GRAFIK", CYAN)
-    toggle(page, "Grafik Ultra", "Shadow halus, bloom, sinar, refleksi tipis.", false, ultra)
+    local function incaran(lewati)
+        local _, rp = getChar()
+        local best, jarak = nil, math.huge
+        for _, p in ipairs(Players:GetPlayers()) do
+            local r = p ~= player and playerRoot(p)
+            local h = r and p.Character:FindFirstChildOfClass("Humanoid")
+            local seTim = p.Team ~= nil and p.Team == player.Team
+            if rp and h and h.Health > 0 and not seTim and (lewati[p] or 0) < os.clock() then
+                local d = (r.Position - rp.Position).Magnitude
+                if d < jarak then best, jarak = p, d end
+            end
+        end
+        return best, jarak
+    end
+    local function matikanAutoKill(alasan)
+        autoKill = false
+        local _, rp, hum = getChar()
+        if rp and hum then hum:MoveTo(rp.Position) end
+        if setAutoKill then setAutoKill(false, true) end
+        notify("Auto Killer OFF: " .. alasan)
+    end
+    local PathfindingService = game:GetService("PathfindingService")
+    local function datar(a, b) return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude end
+    local function terlihat(dari, p, pos)
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { player.Character, worldFolder }
+        params.RespectCanCollide = true
+        local hit = workspace:Raycast(dari, pos - dari, params)
+        return not hit or hit.Instance:IsDescendantOf(p.Character)
+    end
+    -- daftar titik jalan memutari halangan; nil kalau tidak ada rute
+    local function cariJalur(dari, ke)
+        local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true })
+        local ok = pcall(function() path:ComputeAsync(dari, ke) end)
+        if not ok or path.Status ~= Enum.PathStatus.Success then return nil end
+        return path:GetWaypoints()
+    end
+
+    local sesi = 0
+    local function mulaiAutoKill()
+        sesi = sesi + 1
+        local punyaku = sesi
+        autoKill = true
+        stopAutoCP(); stopRunningSafe()
+        task.spawn(function()
+            local lewati, target, sejak = {}, nil, 0
+            local titik, nomor, tujuan, dibuat, gagal = nil, 2, nil, 0, 0
+            local cekPos, cekWaktu = nil, 0
+            local tanpaSenjata, tanpaTarget = os.clock(), os.clock()
+            while alive and autoKill and sesi == punyaku do
+                local c, rp, hum = getChar()
+                local tool = c and player:FindFirstChildOfClass("Backpack") and senjataKu()
+                if not (rp and hum) or hum.Health <= 0 then matikanAutoKill("karakter mati"); break end
+                if tool then
+                    tanpaSenjata = os.clock()
+                    if tool.Parent ~= c then hum:EquipTool(tool) end
+                elseif os.clock() - tanpaSenjata > 3 then matikanAutoKill("lu bukan killer / tidak ada senjata"); break end
+                local p, d = incaran(lewati)
+                if p then
+                    tanpaTarget = os.clock()
+                    if p ~= target then target, sejak, titik, gagal = p, os.clock(), nil, 0 end
+                    local pos = playerRoot(p).Position
+                    if d <= RANGE and terlihat(rp.Position, p, pos) then
+                        sejak, titik = os.clock(), nil
+                        hum:MoveTo(pos)
+                        rp.CFrame = CFrame.lookAt(rp.Position, Vector3.new(pos.X, rp.Position.Y, pos.Z))
+                        if tool then tool:Activate() end
+                    else
+                        -- macet: hampir tidak bergerak selama 1 detik
+                        if os.clock() - cekWaktu > 1 then
+                            if cekPos and titik and datar(rp.Position, cekPos) < 1.5 then
+                                hum.Jump = true; titik = nil
+                            end
+                            cekPos, cekWaktu = rp.Position, os.clock()
+                        end
+                        if not titik or nomor > #titik or datar(pos, tujuan) > 6 or os.clock() - dibuat > 2 then
+                            titik, nomor, tujuan, dibuat = cariJalur(rp.Position, pos), 2, pos, os.clock()
+                            if not (autoKill and sesi == punyaku) then break end
+                            if titik then gagal = 0 else gagal = gagal + 1 end
+                        end
+                        if titik then
+                            while titik[nomor] and datar(rp.Position, titik[nomor].Position) < 3 do nomor = nomor + 1 end
+                            local w = titik[nomor]
+                            if w then
+                                if w.Action == Enum.PathWaypointAction.Jump then hum.Jump = true end
+                                hum:MoveTo(w.Position)
+                            else
+                                hum:MoveTo(pos)
+                            end
+                        elseif gagal >= 3 then
+                            lewati[p] = os.clock() + 8; target = nil -- tidak ada rute: ganti incaran
+                        end
+                        if os.clock() - sejak > STUCK_SKIP then lewati[p] = os.clock() + 20; target = nil end
+                    end
+                elseif os.clock() - tanpaTarget > 25 then matikanAutoKill("tidak ada target lagi"); break end
+                task.wait(0.15)
+            end
+        end)
+    end
+    section(page, "KILLER", PINK)
+    setAutoKill = toggle(page, "Auto Killer", "Kejar pemain satu-satu dan serang. Mati sendiri.", false, function(v)
+        if v then mulaiAutoKill() else autoKill = false end
+    end)
+    toggle(page, "Alarm Killer", "Peringatan kalau killer dekat.", false, function(v) alarm = v end)
+    connect(player.CharacterAdded, function() if autoKill then matikanAutoKill("respawn") end end)
+    task.spawn(function()
+        while alive do
+            task.wait(0.5)
+            local _, rp = getChar()
+            if alarm and rp then
+                for _, p in ipairs(Players:GetPlayers()) do
+                    local r = p ~= player and playerRoot(p)
+                    if r and isKiller(p) and (r.Position - rp.Position).Magnitude < 50 then
+                        notify("AWAS " .. p.Name .. " [" .. math.floor((r.Position - rp.Position).Magnitude) .. "]")
+                        task.wait(3)
+                        break
+                    end
+                end
+            end
+        end
+    end)
+    table.insert(cleanups, function() autoKill = false; alarm = false end)
 
     table.insert(cleanups, function() espKiller = false; hapusSemua(); ultra(false) end)
-end
+end)()
 
 do -- PLUS (ditulis ulang)
     local page = pages.plus
@@ -2691,6 +2917,648 @@ do -- PLUS (ditulis ulang)
     end)
 end
 
+if game.PlaceId == 189707 then -- NDS: gerakin puing (tab cuma ada di Natural Disaster Survival)
+do
+    -- NDS PURE BEGIN
+    local SHAPES = { "Bola", "Cincin", "Kubus", "Tornado" }
+    -- titik ke-i dari n pada bentuk radius 1; t = waktu untuk putaran
+    local function shapePoint(shape, i, n, t)
+        local k = (i - 0.5) / n
+        if shape == "Cincin" then
+            local a = k * math.pi * 2 + t
+            return math.cos(a), 0, math.sin(a)
+        elseif shape == "Tornado" then
+            local a = k * math.pi * 8 + t * 3
+            local r = 0.25 + 0.75 * k
+            return math.cos(a) * r, k * 2 - 1, math.sin(a) * r
+        end
+        local y = 1 - 2 * k
+        local r = math.sqrt(1 - y * y)
+        local a = i * 2.399963 + t
+        local x, z = math.cos(a) * r, math.sin(a) * r
+        if shape == "Kubus" then
+            local m = math.max(math.abs(x), math.abs(y), math.abs(z))
+            return x / m, y / m, z / m
+        end
+        return x, y, z
+    end
+    -- garis jaring: daftar { x1, y1, z1, x2, y2, z2 } pada radius 1
+    local function shapeLines(shape)
+        local out = {}
+        local function path(steps, fn)
+            local ax, ay, az = fn(0)
+            for s = 1, steps do
+                local bx, by, bz = fn(s / steps)
+                table.insert(out, { ax, ay, az, bx, by, bz })
+                ax, ay, az = bx, by, bz
+            end
+        end
+        local function circle(y, r)
+            path(16, function(u) local a = u * math.pi * 2; return math.cos(a) * r, y, math.sin(a) * r end)
+        end
+        if shape == "Bola" then
+            circle(0, 1); circle(0.6, 0.8); circle(-0.6, 0.8)
+            for m = 0, 3 do
+                local yaw = m * math.pi / 4
+                path(16, function(u)
+                    local a = u * math.pi * 2
+                    return math.cos(a) * math.cos(yaw), math.sin(a), math.cos(a) * math.sin(yaw)
+                end)
+            end
+        elseif shape == "Cincin" then
+            circle(0, 1)
+        elseif shape == "Kubus" then
+            for a = -1, 1, 2 do
+                for b = -1, 1, 2 do
+                    table.insert(out, { -1, a, b, 1, a, b })
+                    table.insert(out, { a, -1, b, a, 1, b })
+                    table.insert(out, { a, b, -1, a, b, 1 })
+                end
+            end
+        else
+            path(48, function(u)
+                local a = u * math.pi * 8
+                local r = 0.25 + 0.75 * u
+                return math.cos(a) * r, u * 2 - 1, math.sin(a) * r
+            end)
+        end
+        return out
+    end
+    -- NDS PURE END
+
+    local MAX_PARTS_PER_PIECE = 8 -- potongan lebih besar dianggap bangunan utuh
+    local MAX_PART_SIZE = 40
+    local PULL, MAX_SPEED = 8, 150
+    local AIM_ABOVE_BUTTON = 130 -- px, supaya jaring tidak ketutup jari
+
+    local shapeIndex, radius, distance, limit = 1, 12, 45, 40
+    local holding, pieces, center = false, {}, nil
+    local netFolder = make("Folder", { Name = "CenchNet" }, worldFolder)
+    local net, netLines = {}, {}
+
+    local btn = make("TextButton", { Size = UDim2.new(0, 72, 0, 72), AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.6, 0, 0.7, 0), BackgroundColor3 = Color3.fromRGB(10, 10, 12), TextColor3 = TEXT,
+        Text = "AMBIL", TextSize = 12, Font = Enum.Font.GothamBlack, AutoButtonColor = false,
+        Active = true, Visible = false, ZIndex = 20 }, gui)
+    make("UICorner", { CornerRadius = UDim.new(1, 0) }, btn)
+    make("UIStroke", { Thickness = 3, Color = Color3.fromRGB(255, 50, 50),
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, btn)
+
+    local function clearNet()
+        netFolder:ClearAllChildren()
+        net = {}
+    end
+    local function buildNet()
+        clearNet()
+        netLines = shapeLines(SHAPES[shapeIndex])
+        for i = 1, #netLines do
+            local p = neonPart(Color3.fromRGB(255, 40, 40), netFolder)
+            p.Transparency = 0.2
+            net[i] = p
+        end
+    end
+
+    local function aimPoint()
+        local cam = workspace.CurrentCamera
+        local x = btn.AbsolutePosition.X + btn.AbsoluteSize.X / 2
+        local y = btn.AbsolutePosition.Y + btn.AbsoluteSize.Y / 2 - AIM_ABOVE_BUTTON
+        local ray = cam:ScreenPointToRay(x, y)
+        return ray.Origin + ray.Direction * distance
+    end
+
+    -- hanya part yang disimulasikan client ini yang gerakannya terlihat pemain lain
+    local function milikku(part)
+        if isnetworkowner then
+            local ok, owned = pcall(isnetworkowner, part)
+            if ok then return owned == true end
+        end
+        return part.ReceiveAge == 0 -- cadangan (perkiraan): 0 = tidak menerima update dari server
+    end
+
+    local function inCharacter(inst)
+        local m = inst:FindFirstAncestorOfClass("Model")
+        while m do
+            if m:FindFirstChildOfClass("Humanoid") then return true end
+            m = m:FindFirstAncestorOfClass("Model")
+        end
+        return inst:FindFirstAncestorOfClass("Accessory") ~= nil or inst:FindFirstAncestorOfClass("Tool") ~= nil
+    end
+
+    -- puing = assembly kecil yang tidak di-anchor dan bukan bagian karakter
+    local function findPieces()
+        local _, rp = getChar()
+        if not rp then return {} end
+        local seen, found = {}, {}
+        for _, o in ipairs(workspace:GetDescendants()) do
+            if o:IsA("BasePart") and not o:IsA("Terrain") and not o.Anchored and not o:IsDescendantOf(worldFolder) then
+                local root = o.AssemblyRootPart
+                if root and not seen[root] and milikku(root) then
+                    seen[root] = true
+                    local parts = root:GetConnectedParts(true)
+                    if not table.find(parts, root) then table.insert(parts, root) end
+                    local ok = #parts <= MAX_PARTS_PER_PIECE
+                    if ok then
+                        for _, p in ipairs(parts) do
+                            if p.Anchored or p.Size.Magnitude > MAX_PART_SIZE or inCharacter(p) then ok = false; break end
+                        end
+                    end
+                    if ok then
+                        table.insert(found, { root = root, parts = parts, dist = (root.Position - rp.Position).Magnitude })
+                    end
+                end
+            end
+        end
+        -- yang paling dekat duluan: itu yang paling mungkin jadi milik fisika client lu
+        table.sort(found, function(a, b) return a.dist < b.dist end)
+        while #found > limit do table.remove(found) end
+        return found
+    end
+
+    local function release()
+        if not holding then return end
+        holding = false
+        for _, piece in ipairs(pieces) do
+            for part, collide in pairs(piece.collide) do
+                if part.Parent then part.CanCollide = collide end
+            end
+            if piece.root.Parent then piece.root.AssemblyLinearVelocity = Vector3.new(0, -5, 0) end
+        end
+        pieces = {}
+        clearNet()
+        btn.Text = "AMBIL"
+    end
+
+    local function grab()
+        local _, rp, hum = getChar()
+        if not (rp and hum) or hum.Health <= 0 then return end
+        local found = findPieces()
+        if #found == 0 then notify("Belum ada puing yang bisa lu kontrol, dekati puingnya"); return end
+        for _, piece in ipairs(found) do
+            piece.collide = {}
+            for _, p in ipairs(piece.parts) do piece.collide[p] = p.CanCollide end
+        end
+        pieces, holding, center = found, true, aimPoint()
+        buildNet()
+        btn.Text = "LEPAS"
+        notify("Pegang " .. #found .. " puing")
+    end
+
+    connect(RunService.Stepped, function()
+        if not holding then return end
+        for _, piece in ipairs(pieces) do
+            for part in pairs(piece.collide) do part.CanCollide = false end
+        end
+    end)
+
+    connect(RunService.Heartbeat, function(dt)
+        if not holding then return end
+        local _, _, hum = getChar()
+        if not hum or hum.Health <= 0 then release(); return end
+        center = center:Lerp(aimPoint(), 1 - math.exp(-12 * dt))
+        local shape, t, n = SHAPES[shapeIndex], os.clock() * 0.8, #pieces
+        local lift = Vector3.new(0, workspace.Gravity * dt, 0)
+        for i = n, 1, -1 do
+            local root = pieces[i].root
+            if not root.Parent or root.Anchored or not milikku(root) then
+                -- ronde ganti, puing hancur, atau kontrol pindah: keluarkan dari daftar
+                for part, collide in pairs(pieces[i].collide) do
+                    if part.Parent then part.CanCollide = collide end
+                end
+                table.remove(pieces, i)
+            else
+                local x, y, z = shapePoint(shape, i, n, t)
+                local v = (center + Vector3.new(x, y, z) * radius - root.AssemblyCenterOfMass) * PULL
+                if v.Magnitude > MAX_SPEED then v = v.Unit * MAX_SPEED end
+                root.AssemblyLinearVelocity = v + lift
+                root.AssemblyAngularVelocity = Vector3.zero
+            end
+        end
+        if #pieces == 0 then release(); return end
+        for i, s in ipairs(netLines) do
+            stretch(net[i], center + Vector3.new(s[1], s[2], s[3]) * radius,
+                center + Vector3.new(s[4], s[5], s[6]) * radius, 0.2)
+        end
+    end)
+
+    do -- geser tombol = geser jaring, tap = ambil / lepas
+        local from, moved = nil, false
+        draggable(btn, function() from = btn.Position; moved = false end, function(d)
+            if d.Magnitude > 8 then moved = true end
+            if moved then
+                btn.Position = UDim2.new(from.X.Scale, from.X.Offset + d.X, from.Y.Scale, from.Y.Offset + d.Y)
+            end
+        end)
+        connect(btn.MouseButton1Click, function()
+            if moved then moved = false; return end
+            if holding then release() else grab() end
+        end)
+    end
+
+    local page = pages.nds
+    section(page, "GERAKIN PUING", PINK)
+    infoCard(page, "Nyalakan, tap tombol bulat buat ambil, geser buat mindahin, tap lagi buat jatuhin.", 34, WHITE)
+    toggle(page, "Tombol Puing", "Tombol bulat di layar.", false, function(v)
+        btn.Visible = v
+        if not v then release() end
+    end)
+    local shapeButton
+    shapeButton = buttons(page, { { "Bentuk: " .. SHAPES[shapeIndex], ORANGE, function()
+        shapeIndex = shapeIndex % #SHAPES + 1
+        shapeButton.Text = "Bentuk: " .. SHAPES[shapeIndex]
+        if holding then buildNet() end
+    end } })[1]
+    slider(page, "Ukuran bentuk", 5, 35, radius, function(v) radius = v end)
+    slider(page, "Jarak dari kamera", 20, 150, distance, function(v) distance = v end)
+    slider(page, "Maksimal puing", 5, 120, limit, function(v) limit = v end)
+    local status = infoCard(page, "Dipegang: 0", 26, WHITE)
+    task.spawn(function()
+        while alive do
+            task.wait(0.5)
+            local text = "Dipegang (dikontrol lu): " .. #pieces
+            status.Text = text
+        end
+    end)
+
+    connect(player.CharacterAdded, release)
+    table.insert(cleanups, release)
+end
+end
+
+;(function() -- GRAPPLE: tarik badan ke titik di tengah layar
+    local SPEED, MAX_DIST, MAX_TIME = 130, 400, 4
+    local target, rope, began = nil, nil, 0
+    local btn = make("TextButton", { Size = UDim2.new(0, 70, 0, 70), Position = UDim2.new(1, -100, 0.5, -110),
+        BackgroundColor3 = Color3.fromRGB(10, 10, 12), TextColor3 = TEXT, Text = "TARIK", TextSize = 12,
+        Font = Enum.Font.GothamBlack, AutoButtonColor = false, Visible = false, ZIndex = 20 }, gui)
+    make("UICorner", { CornerRadius = UDim.new(1, 0) }, btn)
+    make("UIStroke", { Thickness = 3, Color = YEL, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, btn)
+    local aim = make("Frame", { Size = UDim2.new(0, 6, 0, 6), AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.new(0.5, 0, 0.5, 0), BackgroundColor3 = YEL, Visible = false }, gui)
+    round(aim, 3)
+
+    local function lepas()
+        target = nil
+        btn.Text = "TARIK"
+        if rope then rope:Destroy(); rope = nil end
+    end
+    local function tembak()
+        local c, rp = getChar()
+        if not rp then return end
+        if state.flyEnabled or state.spinning then notify("Matikan Fly / Mutar dulu"); return end
+        -- titik bidik dihitung dari posisi penanda supaya pas dengan yang terlihat
+        local x = aim.AbsolutePosition.X + 3
+        local y = aim.AbsolutePosition.Y + 3
+        local ray = workspace.CurrentCamera:ScreenPointToRay(x, y)
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        params.FilterDescendantsInstances = { c, worldFolder }
+        local hit = workspace:Raycast(ray.Origin, ray.Direction * MAX_DIST, params)
+        if not hit then notify("Tidak ada yang bisa dikait"); return end
+        target, began = hit.Position + Vector3.new(0, 3, 0), os.clock()
+        rope = neonPart(YEL, worldFolder)
+        btn.Text = "LEPAS"
+    end
+    connect(RunService.Heartbeat, function()
+        if not target then return end
+        local _, rp, hum = getChar()
+        if not (rp and hum) or hum.Health <= 0 then lepas(); return end
+        local d = target - rp.Position
+        if d.Magnitude < 5 or os.clock() - began > MAX_TIME or state.flyEnabled or state.spinning then
+            rp.AssemblyLinearVelocity = Vector3.new(0, 20, 0)
+            lepas(); return
+        end
+        rp.AssemblyLinearVelocity = d.Unit * math.min(SPEED, d.Magnitude * 6)
+        stretch(rope, rp.Position, target, 0.15)
+    end)
+    connect(btn.MouseButton1Click, function() if target then lepas() else tembak() end end)
+    connect(player.CharacterAdded, lepas)
+    table.insert(cleanups, lepas)
+    section(pages.survival, "GRAPPLE", CYAN)
+    toggle(pages.survival, "Grapple", "Bidik titik kuning, tap TARIK.", false, function(v)
+        btn.Visible = v; aim.Visible = v
+        if not v then lepas() end
+    end)
+end)()
+
+;(function() -- SET PUNCAK: hanya tampilan di layar sendiri
+    -- PUNCAK PURE BEGIN
+    local function denganTitik(n, pemisah)
+        local s = tostring(n)
+        if pemisah == "" then return s end
+        s = s:reverse():gsub("(%d%d%d)", "%1" .. pemisah):reverse()
+        if s:sub(1, 1) == pemisah then s = s:sub(2) end
+        return s
+    end
+    -- ganti angka di depan kata Puncak/Summit, atau angka yang sama dengan nilai asli
+    local function gantiAngka(text, baru, asli)
+        local function tulis(lama)
+            return denganTitik(baru, lama:match("%d([%.,])%d%d%d") or "")
+        end
+        local kena = false
+        local hasil = text:gsub("(%d[%d%.,]*)(%s*[PpSs]u[nm][cm][ai][kt])", function(angka, kata)
+            kena = true
+            return tulis(angka) .. kata
+        end, 1)
+        if not kena and asli then
+            hasil = text:gsub("%d[%d%.,]*", function(angka)
+                if tonumber((angka:gsub("[%.,]", ""))) == asli then return tulis(angka) end
+                return nil
+            end)
+        end
+        return hasil
+    end
+    -- PUNCAK PURE END
+
+    local angka, catatan = nil, {} -- catatan[obj] = { asli, palsu }
+    local function statPuncak()
+        local ls = player:FindFirstChild("leaderstats")
+        for _, v in ipairs(ls and ls:GetChildren() or {}) do
+            local n = v.Name:lower()
+            if (n:find("puncak") or n:find("summit")) and v:IsA("ValueBase") then return v end
+        end
+        return nil
+    end
+    local function pasang(obj, prop, buat)
+        local c = catatan[obj]
+        local sekarang = obj[prop]
+        if not c then c = { prop = prop, asli = sekarang }; catatan[obj] = c
+        elseif sekarang ~= c.palsu then c.asli = sekarang end -- game memperbarui nilainya
+        c.palsu = buat(c.asli)
+        if sekarang ~= c.palsu then obj[prop] = c.palsu end
+    end
+    local function labelSendiri()
+        local out, char = {}, player.Character
+        if not char then return out end
+        local function ambil(root)
+            for _, o in ipairs(root:GetDescendants()) do
+                if o:IsA("TextLabel") then table.insert(out, o) end
+            end
+        end
+        ambil(char)
+        -- papan nama kadang disimpan di luar karakter, ditempel lewat Adornee
+        for _, root in ipairs({ player:FindFirstChildOfClass("PlayerGui"), workspace }) do
+            for _, g in ipairs(root:GetDescendants()) do
+                if g:IsA("BillboardGui") and g.Adornee and g.Adornee:IsDescendantOf(char)
+                    and not g:IsDescendantOf(char) then ambil(g) end
+            end
+        end
+        return out
+    end
+    local labels, lastScan = {}, 0
+    local function terapkan()
+        if not angka then return end
+        if os.clock() - lastScan > 2 then lastScan = os.clock(); labels = labelSendiri() end
+        local stat, asli = statPuncak(), nil
+        if stat then
+            local teks = stat:IsA("StringValue")
+            pasang(stat, "Value", function() return teks and tostring(angka) or angka end)
+            asli = tonumber((tostring(catatan[stat].asli):gsub("[%.,]", "")))
+        end
+        for _, l in ipairs(labels) do
+            if l.Parent then pasang(l, "Text", function(t) return gantiAngka(t, angka, asli) end) end
+        end
+    end
+    local function normal()
+        angka = nil
+        for obj, c in pairs(catatan) do
+            if obj.Parent and obj[c.prop] == c.palsu then obj[c.prop] = c.asli end
+        end
+        catatan = {}
+    end
+    task.spawn(function()
+        while alive do task.wait(0.2); pcall(terapkan) end
+    end)
+    table.insert(cleanups, normal)
+
+    local FILE = "cench_puncak_" .. game.PlaceId .. ".txt" -- per game
+    local function simpan(n)
+        if writefile then pcall(writefile, FILE, n and string.format("%.0f", n) or "") end
+    end
+    if isfile and readfile and isfile(FILE) then
+        local ok, isi = pcall(readfile, FILE)
+        local n = ok and tonumber(isi)
+        if n and n >= 0 and n <= 1e12 and n % 1 == 0 then angka = n end
+    end
+
+    local page = pages.utility
+    section(page, "SET PUNCAK (TAMPILAN SENDIRI)", PINK)
+    local c = card(page, 36, WHITE)
+    local input = textBox(c, "Angka puncak...", { Size = UDim2.new(1, -16, 0, 26), Position = UDim2.new(0, 8, 0, 5) })
+    buttons(page, { { "SET", GREEN, function()
+        local n = tonumber((input.Text:gsub("[%.,%s]", "")))
+        if not n or n < 0 or n > 1e12 or n % 1 ~= 0 then notify("Isi angka bulat 0 sampai 1 triliun"); return end
+        angka, lastScan = n, 0
+        simpan(n)
+        pcall(terapkan)
+        notify("Puncak di layar lu: " .. n)
+    end }, { "BALIK NORMAL", WHITE, function() normal(); simpan(nil); notify("Puncak kembali normal") end } })
+end)()
+
+;(function() -- AUTO COLLECT + FREECAM
+    local page = pages.plus
+    local PathfindingService = game:GetService("PathfindingService")
+    local KATA = { "coin", "koin", "gem", "chest", "peti", "gift", "present", "kado", "orb", "drop", "pickup", "collect" }
+    local collect, sesi, custom = false, 0, ""
+    local setCollect
+
+    local function cocok(name)
+        name = name:lower()
+        if custom ~= "" then return name:find(custom, 1, true) ~= nil end
+        for _, k in ipairs(KATA) do
+            if name:find(k, 1, true) then return true end
+        end
+        return false
+    end
+    -- barang = part yang bisa disentuh atau punya ProximityPrompt, dan namanya cocok
+    local function cari(lewati)
+        local _, rp = getChar()
+        if not rp then return nil end
+        local best, prompt, jarak = nil, nil, math.huge
+        for _, o in ipairs(workspace:GetDescendants()) do
+            local part, pr = nil, nil
+            if o:IsA("TouchTransmitter") then part = o.Parent
+            elseif o:IsA("ProximityPrompt") then part, pr = o.Parent, o end
+            if part and part:IsA("BasePart") and not part:IsDescendantOf(worldFolder) and (lewati[part] or 0) < os.clock()
+                and (cocok(part.Name) or cocok(part.Parent.Name)) then
+                local d = (part.Position - rp.Position).Magnitude
+                if d < jarak then best, prompt, jarak = part, pr, d end
+            end
+        end
+        return best, prompt
+    end
+    local function jalanKe(part, punyaku)
+        local _, rp, hum = getChar()
+        if not (rp and hum) then return false end
+        local path = PathfindingService:CreatePath({ AgentRadius = 2, AgentHeight = 5, AgentCanJump = true })
+        local ok = pcall(function() path:ComputeAsync(rp.Position, part.Position) end)
+        local titik = ok and path.Status == Enum.PathStatus.Success and path:GetWaypoints()
+            or { { Position = part.Position } }
+        local mulai = os.clock()
+        for _, w in ipairs(titik) do
+            if w.Action == Enum.PathWaypointAction.Jump then hum.Jump = true end
+            while collect and sesi == punyaku and part.Parent and hum.Health > 0 do
+                if Vector3.new(w.Position.X - rp.Position.X, 0, w.Position.Z - rp.Position.Z).Magnitude < 3 then break end
+                hum:MoveTo(w.Position)
+                if os.clock() - mulai > 20 then return false end
+                task.wait(0.1)
+            end
+        end
+        return collect and sesi == punyaku
+    end
+    local function mulai()
+        sesi = sesi + 1
+        local punyaku = sesi
+        collect = true
+        stopAutoCP(); stopRunningSafe()
+        task.spawn(function()
+            local lewati = {}
+            while alive and collect and sesi == punyaku do
+                local part, prompt = cari(lewati)
+                if not part then task.wait(2)
+                else
+                    if jalanKe(part, punyaku) and prompt and prompt.Parent and fireproximityprompt then
+                        pcall(fireproximityprompt, prompt)
+                    end
+                    lewati[part] = os.clock() + 30 -- jangan balik ke barang yang sama terus
+                    task.wait(0.2)
+                end
+            end
+        end)
+    end
+
+    section(page, "AUTO COLLECT", GREEN)
+    local c = card(page, 36, WHITE)
+    local input = textBox(c, "Nama barang (kosong = otomatis)", { Size = UDim2.new(1, -16, 0, 26), Position = UDim2.new(0, 8, 0, 5) })
+    input:GetPropertyChangedSignal("Text"):Connect(function() custom = input.Text:lower() end)
+    setCollect = toggle(page, "Auto Collect", "Jalan ngambil barang terdekat.", false, function(v)
+        if v then mulai() else
+            collect = false
+            local _, rp, hum = getChar()
+            if rp and hum then hum:MoveTo(rp.Position) end
+        end
+    end)
+
+    -- FREECAM: kamera mengikuti part kosong, jadi geser layar dan zoom tetap normal
+    local titik, loop, badan
+    local controls
+    pcall(function() controls = require(player.PlayerScripts.PlayerModule):GetControls() end)
+    local function matikan()
+        if loop then loop:Disconnect(); loop = nil end
+        if titik then titik:Destroy(); titik = nil end
+        if badan and badan.Parent then badan.Anchored = false end
+        badan = nil
+        local _, _, hum = getChar()
+        if hum then workspace.CurrentCamera.CameraSubject = hum end
+    end
+    local function hidupkan()
+        matikan()
+        local _, rp = getChar()
+        if not rp or state.flyEnabled or state.spinning then notify("Matikan Fly / Mutar dulu"); return false end
+        badan = rp; rp.Anchored = true
+        titik = make("Part", { Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false,
+            Transparency = 1, Size = Vector3.new(1, 1, 1), CFrame = rp.CFrame }, worldFolder)
+        workspace.CurrentCamera.CameraSubject = titik
+        loop = connect(RunService.RenderStepped, function(dt)
+            local _, _, hum = getChar()
+            if not hum or hum.Health <= 0 then matikan(); return end
+            local cam = workspace.CurrentCamera
+            local arah
+            if controls then arah = cam.CFrame:VectorToWorldSpace(controls:GetMoveVector())
+            else arah = hum.MoveDirection end
+            titik.CFrame = titik.CFrame + arah * 60 * dt
+        end)
+        return true
+    end
+    section(page, "FREECAM", CYAN)
+    local setCam
+    setCam = toggle(page, "Freecam", "Kamera terbang, badan diam.", false, function(v)
+        if v then if not hidupkan() then setCam(false, true) end else matikan() end
+    end)
+    connect(player.CharacterAdded, function()
+        matikan(); setCam(false, true)
+        collect = false; setCollect(false, true)
+    end)
+    table.insert(cleanups, function() collect = false; matikan() end)
+end)()
+
+;(function() -- ALARM ADMIN + TEKS MASUK
+    local page = pages.utility
+    local FILE = "cench_teks.txt"
+    local alarm, rankMin, sudah = false, 200, {}
+
+    -- pembuat game, atau pangkat tinggi di grup pembuat
+    local function jenisAdmin(p)
+        if game.CreatorType == Enum.CreatorType.User then
+            if p.UserId == game.CreatorId then return "pembuat game" end
+            return nil
+        end
+        local ok, rank = pcall(function() return p:GetRankInGroup(game.CreatorId) end)
+        if ok and rank >= rankMin then return "rank " .. rank end
+        return nil
+    end
+    local function periksa(p)
+        if not alarm or p == player or sudah[p] then return end
+        task.spawn(function()
+            local jenis = jenisAdmin(p)
+            if jenis and alarm and not sudah[p] then
+                sudah[p] = true
+                for _ = 1, 3 do notify("ADMIN: " .. p.Name .. " (" .. jenis .. ")"); task.wait(3.2) end
+            end
+        end)
+    end
+    connect(Players.PlayerAdded, periksa)
+    connect(Players.PlayerRemoving, function(p) sudah[p] = nil end)
+
+    local function kirim(teks)
+        if teks == "" then return false end
+        local ok = pcall(function()
+            local tcs = game:GetService("TextChatService")
+            if tcs.ChatVersion == Enum.ChatVersion.TextChatService then
+                tcs:WaitForChild("TextChannels", 10):WaitForChild("RBXGeneral", 10):SendAsync(teks)
+            else
+                game:GetService("ReplicatedStorage").DefaultChatSystemChatEvents.SayMessageRequest:FireServer(teks, "All")
+            end
+        end)
+        return ok
+    end
+
+    section(page, "ALARM ADMIN", PINK)
+    toggle(page, "Alarm Admin", "Peringatan kalau admin ada di server.", false, function(v)
+        alarm = v; sudah = {}
+        if v then for _, p in ipairs(Players:GetPlayers()) do periksa(p) end end
+    end)
+    slider(page, "Rank minimal admin", 2, 255, rankMin, function(v) rankMin = v; sudah = {} end)
+
+    section(page, "TEKS MASUK (LEWAT CHAT)", CYAN)
+    local c = card(page, 36, WHITE)
+    local input = textBox(c, "Teks saat masuk...", { Size = UDim2.new(1, -16, 0, 26), Position = UDim2.new(0, 8, 0, 5) })
+    buttons(page, {
+        { "SIMPAN", GREEN, function()
+            if writefile then pcall(writefile, FILE, input.Text); notify("Teks masuk disimpan")
+            else notify("Executor tidak bisa menyimpan file") end
+        end },
+        { "KIRIM SEKARANG", ORANGE, function()
+            task.spawn(function() if not kirim(input.Text) then notify("Chat gagal dikirim") end end)
+        end },
+        { "HAPUS", WHITE, function()
+            input.Text = ""
+            if writefile then pcall(writefile, FILE, "") end
+        end },
+    })
+    if isfile and readfile and isfile(FILE) then
+        local ok, isi = pcall(readfile, FILE)
+        if ok and type(isi) == "string" and isi ~= "" then
+            input.Text = isi
+            -- sekali per server, execute ulang tidak mengirim lagi
+            if env.CenchGreeted ~= game.JobId then
+                env.CenchGreeted = game.JobId
+                task.delay(3, function() if alive then kirim(isi) end end)
+            end
+        end
+    end
+    table.insert(cleanups, function() alarm = false end)
+end)()
+
 -- DASHBOARD LOOP
 local frameCount = 0
 connect(RunService.RenderStepped, function() frameCount = frameCount + 1 end)
@@ -2791,7 +3659,7 @@ end
 -- Fitur yang mengubah posisi (Fly, Hide, Auto CP, Auto Fishing) sengaja tidak disimpan
 cenchSavedToggles = { "ESP", "ESP Garis", "Aimlock Head", "Team Check", "Wall Check", "Anti-AFK", "Anti-Ragdoll",
     "Kick Immunity", "Auto Respawn", "Respawn to Highest CP", "AutoWalk Loop", "Auto CP Instant",
-    "Tombol Tendang", "Dynamic Bar", "Shortcut Buttons" }
+    "Tombol Mutar", "Grapple", "Alarm Admin", "Dynamic Bar", "Shortcut Buttons" }
 local DATA_FILE = "cench_data_" .. game.PlaceId .. ".json"
 local USER_FILE = "cench_user.json"
 local function persist()
@@ -2813,6 +3681,7 @@ local function persist()
             end)() }))
     end)
 end
+cenchPersist = persist -- global supaya bisa dipanggil dari tab musik
 local function readJson(file)
     if not (isfile and readfile and isfile(file)) then return nil end
     local ok, raw = pcall(readfile, file)
