@@ -18,6 +18,7 @@ local CFG = {
     TP_COOLDOWN = 0.8, JITTER = 0.06, AUTO_RESPAWN_DELAY = 0.05,
     MUSIC_API_BASE = "https://api.nexadev.my.id/api/ytplay",
     MUSIC_API_KEY = "RS-P5IZ8$cR", MAX_CP = 20,
+    MUSIC_API2_BASE = "https://api.neoxr.eu/api/play", MUSIC_API2_KEY = "qGZ4tq",
     PANEL_W = 560, PANEL_H = 360,
     BG_URL = REPO .. "sakura.png", BG_FALLBACK_URL = REPO .. "bg.png",
     BACKUP_URL = REPO .. "backup.json",
@@ -422,6 +423,17 @@ local function selectTab(id)
         end
     end
     for k, p in pairs(pages) do p.Visible = (k == id) end
+    if pages[id] then
+        local urut = 0
+        for _, item in ipairs(pages[id]:GetChildren()) do
+            if item:IsA("GuiObject") then
+                local sc = item:FindFirstChild("CenchPop") or Instance.new("UIScale")
+                sc.Name = "CenchPop"; sc.Scale = 0.88; sc.Parent = item
+                task.delay(math.min(urut, 10) * 0.03, cenchTween, sc, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+                urut = urut + 1
+            end
+        end
+    end
     if pages[id] then
         pages[id].Position = UDim2.new(0, 28, 0, 0)
         cenchTween(pages[id], 0.3, { Position = UDim2.new(0, 0, 0, 0) })
@@ -1335,15 +1347,99 @@ local function setFishing(v)
 end
 
 -- COPY AVATAR (hanya terlihat di layar sendiri)
-local function copyAvatar(name)
-    local t = Players:FindFirstChild(name)
-    local mine = player.Character
-    if not (t and t.Character and mine) then notify("Character missing"); return end
-    local classes = { Shirt = true, Pants = true, ShirtGraphic = true, BodyColors = true }
-    for _, o in ipairs(mine:GetChildren()) do if classes[o.ClassName] then o:Destroy() end end
-    for _, o in ipairs(t.Character:GetChildren()) do if classes[o.ClassName] then o:Clone().Parent = mine end end
-    notify("Copied avatar (local only): " .. name)
-end
+local copyAvatar, resetAvatar = (function()
+    local KELAS = { Accessory = true, Shirt = true, Pants = true, ShirtGraphic = true, BodyColors = true, CharacterMesh = true }
+    local simpan -- { char, dilepas, tambahan, ubah }
+
+    local function reset()
+        local d = simpan
+        simpan = nil
+        if not (d and d.char.Parent) then return end
+        for _, o in ipairs(d.tambahan) do o:Destroy() end
+        for _, o in ipairs(d.dilepas) do o.Parent = d.char end
+        for _, u in ipairs(d.ubah) do pcall(function() u[1][u[2]] = u[3] end) end
+    end
+    local function set(o, prop, val)
+        table.insert(simpan.ubah, { o, prop, o[prop] })
+        o[prop] = val
+    end
+    local function las(a, b, c0, c1)
+        local w = Instance.new("Weld")
+        w.Part0, w.Part1, w.C0, w.C1 = a, b, c0, c1
+        w.Parent = b
+    end
+    local function bebas(part)
+        part.Anchored = false; part.CanCollide = false; part.Massless = true
+    end
+    local function pasangAksesori(mine, acc)
+        local handle = acc:FindFirstChild("Handle")
+        if not handle then acc:Destroy(); return end
+        for _, w in ipairs(handle:GetChildren()) do if w:IsA("Weld") then w:Destroy() end end
+        local att = handle:FindFirstChildOfClass("Attachment")
+        local tujuan = att and mine:FindFirstChild(att.Name, true)
+        bebas(handle)
+        if tujuan and tujuan:IsA("Attachment") then las(tujuan.Parent, handle, tujuan.CFrame, att.CFrame)
+        elseif mine:FindFirstChild("Head") then las(mine.Head, handle, CFrame.new(0, 0.5, 0), CFrame.new())
+        else acc:Destroy(); return end
+        acc.Parent = mine
+        table.insert(simpan.tambahan, acc)
+    end
+    local function pakai(src)
+        local mine = player.Character
+        if not mine then notify("Character missing"); return end
+        reset()
+        simpan = { char = mine, dilepas = {}, tambahan = {}, ubah = {} }
+        for _, o in ipairs(mine:GetChildren()) do
+            if KELAS[o.ClassName] then table.insert(simpan.dilepas, o); o.Parent = nil end
+        end
+        for _, o in ipairs(src:GetChildren()) do
+            if KELAS[o.ClassName] then
+                o.Archivable = true
+                local k = o:Clone()
+                if k:IsA("Accessory") then pasangAksesori(mine, k)
+                else k.Parent = mine; table.insert(simpan.tambahan, k) end
+            end
+        end
+        local head, asal = mine:FindFirstChild("Head"), src:FindFirstChild("Head")
+        if head and asal then
+            -- kepala: salinan ditempel di atas kepala sendiri yang disembunyikan
+            asal.Archivable = true
+            local k = asal:Clone()
+            for _, o in ipairs(k:GetDescendants()) do
+                if o:IsA("JointInstance") or o:IsA("LuaSourceContainer") or o:IsA("BillboardGui") then o:Destroy() end
+            end
+            k.Name = "CenchHead"; bebas(k)
+            las(head, k, CFrame.new(), CFrame.new())
+            k.Parent = mine
+            table.insert(simpan.tambahan, k)
+            set(head, "Transparency", 1)
+            local muka = head:FindFirstChildOfClass("Decal")
+            if muka then set(muka, "Transparency", 1) end
+        else
+            local muka = head and head:FindFirstChildOfClass("Decal")
+            local baru = src:FindFirstChild("face")
+            if muka and baru and baru:IsA("Decal") then set(muka, "Texture", baru.Texture) end
+        end
+    end
+    local function salin(name)
+        task.spawn(function()
+            local target = Players:FindFirstChild(name)
+            local src, buatan = target and target.Character, false
+            if not src then
+                local ok, id = pcall(function() return Players:GetUserIdFromNameAsync(name) end)
+                if not ok then notify("Username tidak ditemukan"); return end
+                buatan = true
+                ok, src = pcall(function() return Players:CreateHumanoidModelFromUserId(id) end)
+                if not ok then ok, src = pcall(function() return Players:GetCharacterAppearanceAsync(id) end) end
+                if not ok or not src then notify("Gagal ambil avatar"); return end
+            end
+            local ok = pcall(pakai, src)
+            if buatan then src:Destroy() end
+            notify(ok and ("Avatar (di layar lu): " .. name) or "Gagal pasang avatar")
+        end)
+    end
+    return salin, reset
+end)()
 
 -- ============================================================
 -- ASSET & MUSIC
@@ -1569,8 +1665,9 @@ local function searchMusic(query)
     if query == "" then notify("Type a song title"); return end
     musicUI.status("Searching: " .. query)
     task.spawn(function()
-        local url = CFG.MUSIC_API_BASE .. "?q=" .. HttpService:UrlEncode(query)
-            .. "&apikey=" .. HttpService:UrlEncode(CFG.MUSIC_API_KEY)
+        local dua = state.musicApi == 2
+        local url = (dua and CFG.MUSIC_API2_BASE or CFG.MUSIC_API_BASE) .. "?q=" .. HttpService:UrlEncode(query)
+            .. "&apikey=" .. HttpService:UrlEncode(dua and CFG.MUSIC_API2_KEY or CFG.MUSIC_API_KEY)
         local body, err = httpGet(url)
         if not body then musicUI.status("Music API failed: " .. tostring(err):sub(1, 80)); return end
         if writefile then pcall(writefile, "CenchMusicDebug.txt", body) end
@@ -1917,10 +2014,10 @@ do -- HIDE: posisi yang terkirim ke server digeser jauh ke atas, di layar sendir
 end
 
 ;(function() -- MUTAR TENGKURAP: putaran asli (terlihat pemain lain), tanpa velocity putar jadi tidak melempar
-    local SPIN_SPEED = 18 -- radian per detik
+    local SPIN_SPEED = 35 -- radian per detik, bisa diatur slider
     local HEIGHT = 1.5 -- tinggi pusat badan di atas lantai
     local on, angle, ignored = false, 0, {}
-    local JARAK_BADAN = 2 -- jarak pusat ke pusat saat dua badan bersentuhan
+    local JARAK_BADAN = 3.6 -- badan rebah menyapu lingkaran, jadi kaki/kepala ikut dihitung
     -- PISAH BEGIN: buang gerak yang mendekati (dx, dz) = arah dari lawan ke kita
     local function pisah(dx, dz, vx, vz, minD)
         local d = math.sqrt(dx * dx + dz * dz)
@@ -2016,6 +2113,7 @@ end
     connect(player.CharacterAdded, function() on = false; state.spinning = false; ignored = {}; btn.Text = "MUTAR" end)
     table.insert(cleanups, stop)
     section(pages.survival, "MUTAR TENGKURAP", PINK)
+    slider(pages.survival, "Kecepatan mutar", 5, 80, SPIN_SPEED, function(v) SPIN_SPEED = v end)
     infoCard(pages.survival, "Tombol bulat bisa digeser. Diam di tempat, jalan pakai analog. Tidak mementalkan pemain.", 34, WHITE)
     toggle(pages.survival, "Tombol Mutar", "Badan tengkurap sambil berputar.", false,
         function(v) btn.Visible = v; if not v then stop() end end)
@@ -2345,6 +2443,16 @@ do -- EXTRA
         else notify("Paste an audio ID or link") end
     end, { Size = UDim2.new(0, 68, 0, 26), Position = UDim2.new(1, -76, 0, 39) })
 
+    local apiButtons
+    local function paintApi()
+        for i, b in ipairs(apiButtons) do b.BackgroundColor3 = (state.musicApi or 1) == i and GREEN or WHITE end
+    end
+    apiButtons = buttons(page, {
+        { "API 1 (Nexa)", WHITE, function() state.musicApi = 1; paintApi() end },
+        { "API 2 (Neoxr)", WHITE, function() state.musicApi = 2; paintApi() end },
+    })
+    paintApi()
+
     section(page, "RESULTS", CYAN)
     local results = listBox(page, 130)
     section(page, "MY PLAYLIST", PINK)
@@ -2603,21 +2711,8 @@ end
 
     -- AUTO KILLER + ALARM KILLER
     local autoKill, alarm, setAutoKill = false, false, nil
-    local RANGE, STUCK_SKIP = 6, 15
+    local RANGE = 6
 
-    local function peranKiller()
-        local role = player:GetAttribute("Role")
-        return (player.Team and cocok(player.Team.Name, KATA_TIM)) or (role and cocok(tostring(role), KATA_TIM))
-    end
-    local function senjataKu()
-        local bebas = peranKiller()
-        for _, box in ipairs({ player.Character, player:FindFirstChildOfClass("Backpack") }) do
-            for _, t in ipairs(box:GetChildren()) do
-                if t:IsA("Tool") and (bebas or cocok(t.Name, KATA_SENJATA)) then return t end
-            end
-        end
-        return nil
-    end
     local function incaran(lewati)
         local _, rp = getChar()
         local best, jarak = nil, math.huge
@@ -2631,13 +2726,6 @@ end
             end
         end
         return best, jarak
-    end
-    local function matikanAutoKill(alasan)
-        autoKill = false
-        local _, rp, hum = getChar()
-        if rp and hum then hum:MoveTo(rp.Position) end
-        if setAutoKill then setAutoKill(false, true) end
-        notify("Auto Killer OFF: " .. alasan)
     end
     local PathfindingService = game:GetService("PathfindingService")
     local function datar(a, b) return Vector3.new(a.X - b.X, 0, a.Z - b.Z).Magnitude end
@@ -2657,73 +2745,68 @@ end
         return path:GetWaypoints()
     end
 
-    local sesi = 0
+    local sesi, modeTp = 0, false
     local function mulaiAutoKill()
         sesi = sesi + 1
         local punyaku = sesi
         autoKill = true
         stopAutoCP(); stopRunningSafe()
         task.spawn(function()
-            local lewati, target, sejak = {}, nil, 0
-            local titik, nomor, tujuan, dibuat, gagal = nil, 2, nil, 0, 0
+            local lewati, target = {}, nil
+            local titik, nomor, tujuan, dibuat = nil, 2, nil, 0
             local cekPos, cekWaktu = nil, 0
-            local tanpaSenjata, tanpaTarget = os.clock(), os.clock()
+            -- tidak pernah mati sendiri: berhenti hanya kalau toggle dimatikan
             while alive and autoKill and sesi == punyaku do
-                local c, rp, hum = getChar()
-                local tool = c and player:FindFirstChildOfClass("Backpack") and senjataKu()
-                if not (rp and hum) or hum.Health <= 0 then matikanAutoKill("karakter mati"); break end
-                if tool then
-                    tanpaSenjata = os.clock()
-                    if tool.Parent ~= c then hum:EquipTool(tool) end
-                elseif os.clock() - tanpaSenjata > 3 then matikanAutoKill("lu bukan killer / tidak ada senjata"); break end
-                local p, d = incaran(lewati)
-                if p then
-                    tanpaTarget = os.clock()
-                    if p ~= target then target, sejak, titik, gagal = p, os.clock(), nil, 0 end
-                    local pos = playerRoot(p).Position
-                    if d <= RANGE and terlihat(rp.Position, p, pos) then
-                        sejak, titik = os.clock(), nil
-                        hum:MoveTo(pos)
-                        rp.CFrame = CFrame.lookAt(rp.Position, Vector3.new(pos.X, rp.Position.Y, pos.Z))
-                        if tool then tool:Activate() end
+                local _, rp, hum = getChar()
+                if rp and hum and hum.Health > 0 and not state.flyEnabled and not state.spinning then
+                    local p, d = incaran(lewati)
+                    if not p then lewati = {}
                     else
-                        -- macet: hampir tidak bergerak selama 1 detik
-                        if os.clock() - cekWaktu > 1 then
-                            if cekPos and titik and datar(rp.Position, cekPos) < 1.5 then
-                                hum.Jump = true; titik = nil
+                        if p ~= target then target, titik = p, nil end
+                        local pos = playerRoot(p).Position
+                        if modeTp then
+                            if d > RANGE and os.clock() - state.lastTp >= CFG.TP_COOLDOWN then
+                                state.lastTp = os.clock()
+                                local trp = playerRoot(p)
+                                moveRoot(rp, trp.CFrame * CFrame.new(0, 0, 3))
                             end
-                            cekPos, cekWaktu = rp.Position, os.clock()
-                        end
-                        if not titik or nomor > #titik or datar(pos, tujuan) > 6 or os.clock() - dibuat > 2 then
-                            titik, nomor, tujuan, dibuat = cariJalur(rp.Position, pos), 2, pos, os.clock()
-                            if not (autoKill and sesi == punyaku) then break end
-                            if titik then gagal = 0 else gagal = gagal + 1 end
-                        end
-                        if titik then
-                            while titik[nomor] and datar(rp.Position, titik[nomor].Position) < 3 do nomor = nomor + 1 end
-                            local w = titik[nomor]
-                            if w then
-                                if w.Action == Enum.PathWaypointAction.Jump then hum.Jump = true end
-                                hum:MoveTo(w.Position)
+                        elseif d <= RANGE and terlihat(rp.Position, p, pos) then
+                            titik = nil
+                            hum:MoveTo(pos)
+                        else
+                            if os.clock() - cekWaktu > 1 then
+                                if cekPos and datar(rp.Position, cekPos) < 1.5 then hum.Jump = true; titik = nil end
+                                cekPos, cekWaktu = rp.Position, os.clock()
+                            end
+                            if not titik or nomor > #titik or datar(pos, tujuan) > 6 or os.clock() - dibuat > 2 then
+                                titik, nomor, tujuan, dibuat = cariJalur(rp.Position, pos), 2, pos, os.clock()
+                                if not (autoKill and sesi == punyaku) then break end
+                            end
+                            if titik then
+                                while titik[nomor] and datar(rp.Position, titik[nomor].Position) < 3 do nomor = nomor + 1 end
+                                local w = titik[nomor]
+                                if w and w.Action == Enum.PathWaypointAction.Jump then hum.Jump = true end
+                                hum:MoveTo(w and w.Position or pos)
                             else
-                                hum:MoveTo(pos)
+                                hum:MoveTo(pos) -- tanpa rute: tetap coba jalan lurus
                             end
-                        elseif gagal >= 3 then
-                            lewati[p] = os.clock() + 8; target = nil -- tidak ada rute: ganti incaran
                         end
-                        if os.clock() - sejak > STUCK_SKIP then lewati[p] = os.clock() + 20; target = nil end
                     end
-                elseif os.clock() - tanpaTarget > 25 then matikanAutoKill("tidak ada target lagi"); break end
+                end
                 task.wait(0.15)
             end
         end)
     end
     section(page, "KILLER", PINK)
-    setAutoKill = toggle(page, "Auto Killer", "Kejar pemain satu-satu dan serang. Mati sendiri.", false, function(v)
-        if v then mulaiAutoKill() else autoKill = false end
+    setAutoKill = toggle(page, "Auto Killer", "Datangi pemain terdekat. Pukul sendiri.", false, function(v)
+        if v then mulaiAutoKill() else
+            autoKill = false
+            local _, rp, hum = getChar()
+            if rp and hum then hum:MoveTo(rp.Position) end
+        end
     end)
+    toggle(page, "Killer Mode TP", "ON = teleport ke pemain, OFF = jalan.", false, function(v) modeTp = v end)
     toggle(page, "Alarm Killer", "Peringatan kalau killer dekat.", false, function(v) alarm = v end)
-    connect(player.CharacterAdded, function() if autoKill then matikanAutoKill("respawn") end end)
     task.spawn(function()
         while alive do
             task.wait(0.5)
@@ -2745,7 +2828,7 @@ end
     table.insert(cleanups, function() espKiller = false; hapusSemua(); ultra(false) end)
 end)()
 
-do -- PLUS (ditulis ulang)
+;(function() -- PLUS (ditulis ulang)
     local page = pages.plus
     local cam = workspace.CurrentCamera
     section(page, "GERAK", PINK)
@@ -2827,20 +2910,39 @@ do -- PLUS (ditulis ulang)
         if floor and rp then floor.CFrame = CFrame.new(rp.Position.X, floor.Position.Y, rp.Position.Z) end
     end)
     toggle(page, "Air Walk", "Jalan di udara.", false, air)
-    local mats = {}
+    local asli, boostConn = {}, nil
+    local function ubah(o, prop, val)
+        pcall(function()
+            local lama = o[prop]
+            if lama ~= val then table.insert(asli, { o, prop, lama }); o[prop] = val end
+        end)
+    end
+    local function ringan(o)
+        if o:IsDescendantOf(worldFolder) then return end
+        if o:IsA("BasePart") and not o:IsA("Terrain") then
+            ubah(o, "Material", Enum.Material.SmoothPlastic); ubah(o, "Reflectance", 0); ubah(o, "CastShadow", false)
+        elseif o:IsA("ParticleEmitter") or o:IsA("Trail") or o:IsA("Beam") or o:IsA("Smoke") or o:IsA("Fire")
+            or o:IsA("Sparkles") or o:IsA("PostEffect") then ubah(o, "Enabled", false)
+        elseif o:IsA("Texture") or (o:IsA("Decal") and o.Name ~= "face") then ubah(o, "Transparency", 1) end
+    end
     local function boost(v)
-        if v then
-            for _, o in ipairs(workspace:GetDescendants()) do
-                if o:IsA("BasePart") and not o:IsA("Terrain") and not mats[o] then
-                    mats[o] = o.Material; o.Material = Enum.Material.SmoothPlastic
-                end
+        if v and not boostConn then
+            for _, o in ipairs(workspace:GetDescendants()) do ringan(o) end
+            for _, o in ipairs(Lighting:GetChildren()) do ringan(o) end
+            ubah(Lighting, "GlobalShadows", false)
+            for _, k in ipairs({ "WaterWaveSize", "WaterWaveSpeed", "WaterReflectance" }) do ubah(workspace.Terrain, k, 0) end
+            pcall(function() ubah(settings().Rendering, "QualityLevel", Enum.QualityLevel.Level01) end)
+            boostConn = connect(workspace.DescendantAdded, ringan)
+        elseif not v and boostConn then
+            boostConn:Disconnect(); boostConn = nil
+            for i = #asli, 1, -1 do
+                local e = asli[i]
+                pcall(function() e[1][e[2]] = e[3] end)
             end
-        else
-            for o, m in pairs(mats) do if o.Parent then o.Material = m end end
-            mats = {}
+            asli = {}
         end
     end
-    toggle(page, "FPS Boost", "Grafis polos biar lancar.", false, boost)
+    toggle(page, "FPS Boost", "Matikan bayangan, partikel, tekstur, air.", false, boost)
     local watching = 0
     local function back()
         local _, _, hum = getChar()
@@ -2915,7 +3017,7 @@ do -- PLUS (ditulis ulang)
         setNoclip(false); bright(false); setInstant(false); air(false); boost(false); back()
         cam.FieldOfView = fov; workspace.Gravity = grav
     end)
-end
+end)()
 
 if game.PlaceId == 189707 then -- NDS: gerakin puing (tab cuma ada di Natural Disaster Survival)
 do
@@ -2986,8 +3088,8 @@ do
     end
     -- NDS PURE END
 
-    local MAX_PARTS_PER_PIECE = 8 -- potongan lebih besar dianggap bangunan utuh
-    local MAX_PART_SIZE = 40
+    local MAX_PARTS_PER_PIECE = 40 -- potongan lebih besar dianggap bangunan utuh
+    local MAX_PART_SIZE = 80
     local PULL, MAX_SPEED = 8, 150
     local AIM_ABOVE_BUTTON = 130 -- px, supaya jaring tidak ketutup jari
 
@@ -3052,7 +3154,7 @@ do
         for _, o in ipairs(workspace:GetDescendants()) do
             if o:IsA("BasePart") and not o:IsA("Terrain") and not o.Anchored and not o:IsDescendantOf(worldFolder) then
                 local root = o.AssemblyRootPart
-                if root and not seen[root] and milikku(root) then
+                if root and not seen[root] then
                     seen[root] = true
                     local parts = root:GetConnectedParts(true)
                     if not table.find(parts, root) then table.insert(parts, root) end
@@ -3091,8 +3193,16 @@ do
     local function grab()
         local _, rp, hum = getChar()
         if not (rp and hum) or hum.Health <= 0 then return end
+        if sethiddenproperty then pcall(sethiddenproperty, player, "SimulationRadius", 1000) end
         local found = findPieces()
-        if #found == 0 then notify("Belum ada puing yang bisa lu kontrol, dekati puingnya"); return end
+        if #found == 0 then
+            local lepas, kunci = 0, 0
+            for _, o in ipairs(workspace:GetDescendants()) do
+                if o:IsA("BasePart") then if o.Anchored then kunci = kunci + 1 else lepas = lepas + 1 end end
+            end
+            notify("Kosong. Part lepas: " .. lepas .. ", terkunci: " .. kunci)
+            return
+        end
         for _, piece in ipairs(found) do
             piece.collide = {}
             for _, p in ipairs(piece.parts) do piece.collide[p] = p.CanCollide end
@@ -3119,7 +3229,7 @@ do
         local lift = Vector3.new(0, workspace.Gravity * dt, 0)
         for i = n, 1, -1 do
             local root = pieces[i].root
-            if not root.Parent or root.Anchored or not milikku(root) then
+            if not root.Parent or root.Anchored then
                 -- ronde ganti, puing hancur, atau kontrol pindah: keluarkan dari daftar
                 for part, collide in pairs(pieces[i].collide) do
                     if part.Parent then part.CanCollide = collide end
@@ -3174,7 +3284,11 @@ do
     task.spawn(function()
         while alive do
             task.wait(0.5)
-            local text = "Dipegang (dikontrol lu): " .. #pieces
+            local mine = 0
+            for _, piece in ipairs(pieces) do
+                if piece.root.Parent and milikku(piece.root) then mine = mine + 1 end
+            end
+            local text = "Dipegang: " .. #pieces .. " | terlihat orang lain: " .. mine
             status.Text = text
         end
     end)
@@ -3559,6 +3673,117 @@ end)()
     table.insert(cleanups, function() alarm = false end)
 end)()
 
+;(function() -- HOME INFO + NO FALL DAMAGE + MOTION BLUR + AVATAR
+    local home = pages.home
+    local info = {
+        { "SURVIVAL", "Speed, Fly, Mutar, Grapple, No Fall, checkpoint." },
+        { "VISUAL", "ESP, Aimlock, Motion Blur, tema grafik." },
+        { "UTILITY", "Avatar, Set Puncak, Alarm Admin, teks masuk." },
+        { "HORROR", "ESP Killer, Auto Killer (jalan / TP), alarm." },
+        { "PLUS", "Noclip, Auto Collect, Freecam, FPS Boost." },
+    }
+    for i, d in ipairs(info) do
+        local c = card(home, 46, WHITE)
+        c.Parent.LayoutOrder = -100 + i -- paling atas halaman Home
+        make("UIGradient", { Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(150, 130, 255)) }, c)
+        round(make("Frame", { Size = UDim2.new(0, 4, 1, -12), Position = UDim2.new(0, 6, 0, 6), BackgroundColor3 = YEL }, c), 2)
+        label(c, { Size = UDim2.new(1, -24, 0, 18), Position = UDim2.new(0, 18, 0, 4), Text = d[1],
+            Font = Enum.Font.GothamBlack, TextSize = 13 })
+        label(c, { Size = UDim2.new(1, -24, 0, 20), Position = UDim2.new(0, 18, 0, 22), Text = d[2], TextSize = 9, TextColor3 = SUB })
+    end
+
+    -- NO FALL DAMAGE: batasi kecepatan jatuh dan matikan script fall damage di karakter
+    local nofall, dimatikan = false, {}
+    local function setNofall(v)
+        nofall = v
+        if not v then
+            for s in pairs(dimatikan) do if s.Parent then s.Disabled = false end end
+            dimatikan = {}
+        end
+    end
+    connect(RunService.Heartbeat, function()
+        local c, rp = getChar()
+        if not (nofall and rp) or state.flyEnabled or state.spinning then return end
+        local v = rp.AssemblyLinearVelocity
+        if v.Y < -40 then rp.AssemblyLinearVelocity = Vector3.new(v.X, -40, v.Z) end
+        for _, o in ipairs(c:GetChildren()) do
+            if o:IsA("LocalScript") and o.Name:lower():gsub("[%s_]", ""):find("falldamage") and not o.Disabled then
+                dimatikan[o] = true; o.Disabled = true
+            end
+        end
+    end)
+    section(pages.survival, "NO FALL DAMAGE", GREEN)
+    toggle(pages.survival, "No Fall Damage", "Jatuh diperlambat.", false, setNofall)
+
+    -- MOTION BLUR mengikuti kecepatan putar kamera
+    local blur, peka, lastLook = nil, 10, nil
+    connect(RunService.RenderStepped, function(dt)
+        if not blur then return end
+        local look = workspace.CurrentCamera.CFrame.LookVector
+        local putar = lastLook and math.acos(math.clamp(look:Dot(lastLook), -1, 1)) / math.max(dt, 1e-3) or 0
+        lastLook = look
+        local tuju = math.clamp(putar * peka * 0.6, 0, 40)
+        blur.Size = blur.Size + (tuju - blur.Size) * math.min(dt * 15, 1)
+    end)
+    local function setBlur(v)
+        if blur then blur:Destroy(); blur = nil end
+        if v then blur = make("BlurEffect", { Name = "CenchBlur", Size = 0 }, Lighting); lastLook = nil end
+    end
+    section(pages.visual, "MOTION BLUR", CYAN)
+    toggle(pages.visual, "Motion Blur", "Blur saat kamera digeser.", false, setBlur)
+    slider(pages.visual, "Sensitivitas blur", 1, 30, peka, function(v) peka = v end)
+
+    local page = pages.utility
+    section(page, "AVATAR (DI LAYAR SENDIRI)", PINK)
+    local c = card(page, 36, WHITE)
+    local input = textBox(c, "Username atau nama pemain...", { Size = UDim2.new(1, -16, 0, 26), Position = UDim2.new(0, 8, 0, 5) })
+    buttons(page, {
+        { "PAKAI AVATAR", GREEN, function()
+            local nama = input.Text:gsub("%s+", "")
+            if nama == "" then notify("Isi username dulu"); return end
+            local p = findPlayer(nama)
+            copyAvatar(p and p.Name or nama)
+        end },
+        { "AVATAR ASLI", WHITE, function() resetAvatar(); notify("Avatar kembali") end },
+    })
+    table.insert(cleanups, function() setNofall(false); setBlur(false); resetAvatar() end)
+end)()
+
+;(function() -- ANTI HIT: posisi di server diangkat selama penyerang dekat (pakai mekanisme HIDE)
+    local on, radius, terakhir = false, 14, 0
+    local function mengancam(p)
+        local char = p.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not hum or hum.Health <= 0 then return false end
+        if p.Team and p.Team == player.Team then return false end
+        if char:FindFirstChildOfClass("Tool") then return true end
+        local tim = p.Team and p.Team.Name:lower() or ""
+        return tim:find("killer") ~= nil or tim:find("murder") ~= nil or tim:find("beast") ~= nil
+    end
+    local punyaku = false -- true kalau Hide dinyalakan oleh Anti Hit, bukan oleh toggle Hide Me
+    local function berhenti()
+        if punyaku then punyaku = false; state.hidden = false end
+    end
+    -- RenderStepped: posisi di sini sudah dikembalikan ke posisi asli oleh bagian HIDE
+    connect(RunService.RenderStepped, function()
+        if not on then return end
+        local _, rp, hum = getChar()
+        if not (rp and hum) or hum.Health <= 0 then berhenti(); return end
+        for _, p in ipairs(Players:GetPlayers()) do
+            local r = p ~= player and playerRoot(p)
+            if r and (r.Position - rp.Position).Magnitude < radius and mengancam(p) then
+                terakhir = os.clock()
+                if not state.hidden then punyaku = true; state.hidden = true end
+                return
+            end
+        end
+        if os.clock() - terakhir > 1 then berhenti() end
+    end)
+    section(pages.survival, "ANTI HIT", GREEN)
+    toggle(pages.survival, "Anti Hit", "Badan tetap di tempat di layar lu.", false, function(v) on = v; if not v then berhenti() end end)
+    slider(pages.survival, "Jarak aktif Anti Hit", 6, 30, radius, function(v) radius = v end)
+end)()
+
 -- DASHBOARD LOOP
 local frameCount = 0
 connect(RunService.RenderStepped, function() frameCount = frameCount + 1 end)
@@ -3659,7 +3884,7 @@ end
 -- Fitur yang mengubah posisi (Fly, Hide, Auto CP, Auto Fishing) sengaja tidak disimpan
 cenchSavedToggles = { "ESP", "ESP Garis", "Aimlock Head", "Team Check", "Wall Check", "Anti-AFK", "Anti-Ragdoll",
     "Kick Immunity", "Auto Respawn", "Respawn to Highest CP", "AutoWalk Loop", "Auto CP Instant",
-    "Tombol Mutar", "Grapple", "Alarm Admin", "Dynamic Bar", "Shortcut Buttons" }
+    "Tombol Mutar", "Grapple", "Alarm Admin", "No Fall Damage", "Motion Blur", "Dynamic Bar", "Shortcut Buttons" }
 local DATA_FILE = "cench_data_" .. game.PlaceId .. ".json"
 local USER_FILE = "cench_user.json"
 local function persist()
