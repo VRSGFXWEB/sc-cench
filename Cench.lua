@@ -2344,11 +2344,17 @@ do -- UTILITY
                 local name = p.Name
                 local row = make("Frame", { Size = UDim2.new(1, 0, 0, 28), BackgroundColor3 = CREAM, LayoutOrder = i }, list)
                 border(row, 1)
-                label(row, { Size = UDim2.new(1, -90, 1, 0), Position = UDim2.new(0, 6, 0, 0), Text = name, TextSize = 9 })
+                label(row, { Size = UDim2.new(1, -134, 1, 0), Position = UDim2.new(0, 6, 0, 0), Text = name, TextSize = 9 })
                 button(row, "CPY", CYAN, function() copyBajuAwal(name) end,
-                    { Size = UDim2.new(0, 38, 0, 22), Position = UDim2.new(1, -82, 0.5, -11), TextSize = 9 })
-                button(row, "TP", RED, function() teleportToPlayer(name) end,
-                    { Size = UDim2.new(0, 36, 0, 22), Position = UDim2.new(1, -39, 0.5, -11), TextSize = 9 })
+                    { Size = UDim2.new(0, 44, 0, 22), Position = UDim2.new(1, -124, 0.5, -11), TextSize = 9 })
+                local siap, tp = 0, nil
+                tp = button(row, "TP", RED, function()
+                    if os.clock() - siap > 2 then
+                        siap = os.clock(); tp.Text = "YAKIN?"
+                        task.delay(2, function() if tp.Parent then tp.Text = "TP" end end)
+                    else siap = 0; tp.Text = "TP"; teleportToPlayer(name) end
+                end,
+                    { Size = UDim2.new(0, 46, 0, 22), Position = UDim2.new(1, -49, 0.5, -11), TextSize = 9 })
             end
         end
     end
@@ -2718,7 +2724,7 @@ end
         autoKill = true
         stopAutoCP(); stopRunningSafe()
         task.spawn(function()
-            local lewati, target = {}, nil
+            local lewati, target, sudahTp = {}, nil, nil
             local titik, nomor, tujuan, dibuat = nil, 2, nil, 0
             local cekPos, cekWaktu = nil, 0
             -- tidak pernah mati sendiri: berhenti hanya kalau toggle dimatikan
@@ -2731,7 +2737,8 @@ end
                         if p ~= target then target, titik = p, nil end
                         local pos = playerRoot(p).Position
                         if modeTp then
-                            if d > RANGE and os.clock() - state.lastTp >= CFG.TP_COOLDOWN then
+                            if target ~= sudahTp and os.clock() - state.lastTp >= CFG.TP_COOLDOWN then
+                                sudahTp = target
                                 state.lastTp = os.clock()
                                 local trp = playerRoot(p)
                                 moveRoot(rp, trp.CFrame * CFrame.new(0, 0, 3))
@@ -2771,7 +2778,7 @@ end
             if rp and hum then hum:MoveTo(rp.Position) end
         end
     end)
-    toggle(page, "Killer Mode TP", "ON = teleport ke pemain, OFF = jalan.", false, function(v) modeTp = v end)
+    toggle(page, "Killer Mode TP", "ON = teleport sekali per target.", false, function(v) modeTp = v end)
     toggle(page, "Alarm Killer", "Peringatan kalau killer dekat.", false, function(v) alarm = v end)
     task.spawn(function()
         while alive do
@@ -3641,21 +3648,70 @@ end)()
 
 ;(function() -- HOME INFO + NO FALL DAMAGE + MOTION BLUR + AVATAR
     local home = pages.home
-    local info = {
-        { "SURVIVAL", "Speed, Fly, Mutar, Grapple, No Fall, checkpoint." },
-        { "VISUAL", "ESP, Aimlock, Motion Blur, tema grafik." },
-        { "UTILITY", "Avatar, Set Puncak, Alarm Admin, teks masuk." },
-        { "HORROR", "ESP Killer, Auto Killer (jalan / TP), alarm." },
-        { "PLUS", "Noclip, Auto Collect, Freecam, FPS Boost." },
+    hello.Parent.Parent:Destroy() -- sapaan lama diganti kartu profil
+    local function gradasi(obj, a, b)
+        make("UIGradient", { Rotation = 25, Color = ColorSequence.new(a, b) }, obj)
+    end
+    -- kartu profil
+    local hero = card(home, 84, Color3.new(1, 1, 1))
+    hero.Parent.LayoutOrder = -300
+    gradasi(hero, Color3.fromRGB(104, 78, 230), Color3.fromRGB(30, 26, 62))
+    local foto = make("ImageLabel", { Size = UDim2.new(0, 62, 0, 62), Position = UDim2.new(0, 11, 0, 11),
+        BackgroundColor3 = CREAM, Image = "rbxthumb://type=AvatarHeadShot&id=" .. player.UserId .. "&w=150&h=150" }, hero)
+    round(foto, 31)
+    make("UIStroke", { Color = TEXT, Thickness = 2 }, foto)
+    label(hero, { Size = UDim2.new(1, -96, 0, 24), Position = UDim2.new(0, 86, 0, 14), Text = "Halo, " .. player.DisplayName,
+        Font = Enum.Font.GothamBlack, TextSize = 18, TextTruncate = Enum.TextTruncate.AtEnd })
+    label(hero, { Size = UDim2.new(1, -96, 0, 16), Position = UDim2.new(0, 86, 0, 40), Text = "@" .. player.Name, TextSize = 11 })
+    label(hero, { Size = UDim2.new(1, -96, 0, 16), Position = UDim2.new(0, 86, 0, 58), Text = "CENCHHUB • tap C buat buka/tutup",
+        TextSize = 9, TextColor3 = Color3.fromRGB(205, 200, 240) })
+    -- angka langsung: FPS, ping, pemain, waktu main
+    local strip = card(home, 52, CREAM)
+    strip.Parent.LayoutOrder = -290
+    local nilai = {}
+    for i, judul in ipairs({ "FPS", "PING", "PEMAIN", "WAKTU" }) do
+        local k = make("Frame", { Size = UDim2.new(0.25, -6, 1, -8), Position = UDim2.new((i - 1) * 0.25, 3, 0, 4),
+            BackgroundColor3 = WHITE }, strip)
+        round(k, 10)
+        nilai[i] = label(k, { Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 0, 3), Text = "-",
+            Font = Enum.Font.GothamBlack, TextSize = 15, TextXAlignment = Enum.TextXAlignment.Center })
+        label(k, { Size = UDim2.new(1, 0, 0, 14), Position = UDim2.new(0, 0, 0, 25), Text = judul, TextSize = 8,
+            TextColor3 = SUB, TextXAlignment = Enum.TextXAlignment.Center })
+    end
+    task.spawn(function()
+        while alive do
+            local ok, ping = pcall(function() return Stats.Network.ServerStatsItem["Data Ping"]:GetValue() end)
+            local t = math.floor(os.clock() - state.stats.startTime)
+            nilai[1].Text = tostring(fps)
+            nilai[2].Text = ok and tostring(math.floor(ping)) or "-"
+            nilai[3].Text = tostring(#Players:GetPlayers())
+            nilai[4].Text = string.format("%d:%02d", t // 60, t % 60)
+            task.wait(1)
+        end
+    end)
+    -- pintasan ke tiap menu, dua kolom
+    local menu = {
+        { "SURVIVAL", "Speed, Fly, Anti Hit, Mutar", Color3.fromRGB(46, 150, 110) },
+        { "VISUAL", "ESP, Aimlock, Motion Blur", Color3.fromRGB(58, 120, 220) },
+        { "UTILITY", "Baju, Puncak, Alarm Admin", Color3.fromRGB(214, 130, 50) },
+        { "HORROR", "ESP Killer, Auto Killer", Color3.fromRGB(190, 60, 90) },
+        { "PLUS", "Noclip, Collect, Freecam", Color3.fromRGB(140, 90, 210) },
+        { "EXTRA", "Musik dan playlist", Color3.fromRGB(40, 150, 170) },
     }
-    for i, d in ipairs(info) do
-        local c = card(home, 46, WHITE)
-        c.Parent.LayoutOrder = -100 + i -- paling atas halaman Home
-        make("UIGradient", { Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(150, 130, 255)) }, c)
-        round(make("Frame", { Size = UDim2.new(0, 4, 1, -12), Position = UDim2.new(0, 6, 0, 6), BackgroundColor3 = YEL }, c), 2)
-        label(c, { Size = UDim2.new(1, -24, 0, 18), Position = UDim2.new(0, 18, 0, 4), Text = d[1],
+    local grid
+    for i, d in ipairs(menu) do
+        if i % 2 == 1 then
+            grid = card(home, 56, CREAM)
+            grid.BackgroundTransparency = 1
+            grid:FindFirstChildOfClass("UIStroke").Transparency = 1
+            grid.Parent.LayoutOrder = -280 + i
+        end
+        local tile = button(grid, "", Color3.new(1, 1, 1), function() selectTab(d[1]:lower()) end,
+            { Size = UDim2.new(0.5, -4, 1, 0), Position = UDim2.new(i % 2 == 1 and 0 or 0.5, i % 2 == 1 and 0 or 4, 0, 0) })
+        gradasi(tile, d[3], Color3.fromRGB(28, 28, 40))
+        label(tile, { Size = UDim2.new(1, -24, 0, 20), Position = UDim2.new(0, 12, 0, 8), Text = d[1] .. "  ›",
             Font = Enum.Font.GothamBlack, TextSize = 13 })
-        label(c, { Size = UDim2.new(1, -24, 0, 20), Position = UDim2.new(0, 18, 0, 22), Text = d[2], TextSize = 9, TextColor3 = SUB })
+        label(tile, { Size = UDim2.new(1, -20, 0, 16), Position = UDim2.new(0, 12, 0, 31), Text = d[2], TextSize = 9 })
     end
 
     -- NO FALL DAMAGE: batasi kecepatan jatuh dan matikan script fall damage di karakter
@@ -3782,6 +3838,32 @@ end)()
     slider(pages.survival, "Jarak deteksi", 6, 30, radius, function(v) radius = v end)
 end)()
 
+;(function() -- AUTO REJOIN saat terputus / kena kick
+    local GuiService = game:GetService("GuiService")
+    local on, jalan = false, false
+    local antre = queue_on_teleport or (syn and syn.queue_on_teleport)
+    local function masukLagi()
+        if not on or jalan then return end
+        jalan = true
+        task.spawn(function()
+            if antre then
+                pcall(antre, 'loadstring(game:HttpGet("' .. REPO .. 'Cench.lua"))()')
+            end
+            while on and alive do
+                task.wait(5)
+                pcall(function() TeleportService:Teleport(game.PlaceId, player) end)
+            end
+            jalan = false
+        end)
+    end
+    connect(GuiService.ErrorMessageChanged, function()
+        if GuiService:GetErrorMessage() ~= "" then masukLagi() end
+    end)
+    section(pages.utility, "AUTO REJOIN", GREEN)
+    toggle(pages.utility, "Auto Rejoin", "Masuk lagi kalau terputus.", false, function(v) on = v end)
+    table.insert(cleanups, function() on = false end)
+end)()
+
 -- DASHBOARD LOOP
 local frameCount = 0
 connect(RunService.RenderStepped, function() frameCount = frameCount + 1 end)
@@ -3882,7 +3964,7 @@ end
 -- Fitur yang mengubah posisi (Fly, Hide, Auto CP, Auto Fishing) sengaja tidak disimpan
 cenchSavedToggles = { "ESP", "ESP Garis", "Aimlock Head", "Team Check", "Wall Check", "Anti-AFK", "Anti-Ragdoll",
     "Kick Immunity", "Auto Respawn", "Respawn to Highest CP", "AutoWalk Loop", "Auto CP Instant",
-    "Tombol Mutar", "Grapple", "Alarm Admin", "No Fall Damage", "Motion Blur", "Dynamic Bar", "Shortcut Buttons" }
+    "Tombol Mutar", "Grapple", "Alarm Admin", "No Fall Damage", "Motion Blur", "Auto Rejoin", "Dynamic Bar", "Shortcut Buttons" }
 local DATA_FILE = "cench_data_" .. game.PlaceId .. ".json"
 local USER_FILE = "cench_user.json"
 local function persist()
