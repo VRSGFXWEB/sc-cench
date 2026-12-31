@@ -1348,98 +1348,64 @@ end
 
 -- COPY AVATAR (hanya terlihat di layar sendiri)
 local copyAvatar, resetAvatar = (function()
-    local KELAS = { Accessory = true, Shirt = true, Pants = true, ShirtGraphic = true, BodyColors = true, CharacterMesh = true }
-    local simpan -- { char, dilepas, tambahan, ubah }
+    local KELAS = { Shirt = true, Pants = true, ShirtGraphic = true, BodyColors = true }
+    local asli -- { char, baju = salinan baju sendiri }
 
+    local function ganti(char, daftar)
+        for _, o in ipairs(char:GetChildren()) do if KELAS[o.ClassName] then o:Destroy() end end
+        for _, o in ipairs(daftar) do o:Clone().Parent = char end
+    end
+    local function bajuDari(model)
+        local out = {}
+        for _, o in ipairs(model:GetChildren()) do
+            if KELAS[o.ClassName] then o.Archivable = true; table.insert(out, o) end
+        end
+        return out
+    end
     local function reset()
-        local d = simpan
-        simpan = nil
-        if not (d and d.char.Parent) then return end
-        for _, o in ipairs(d.tambahan) do o:Destroy() end
-        for _, o in ipairs(d.dilepas) do o.Parent = d.char end
-        for _, u in ipairs(d.ubah) do pcall(function() u[1][u[2]] = u[3] end) end
-    end
-    local function set(o, prop, val)
-        table.insert(simpan.ubah, { o, prop, o[prop] })
-        o[prop] = val
-    end
-    local function las(a, b, c0, c1)
-        local w = Instance.new("Weld")
-        w.Part0, w.Part1, w.C0, w.C1 = a, b, c0, c1
-        w.Parent = b
-    end
-    local function bebas(part)
-        part.Anchored = false; part.CanCollide = false; part.Massless = true
-    end
-    local function pasangAksesori(mine, acc)
-        local handle = acc:FindFirstChild("Handle")
-        if not handle then acc:Destroy(); return end
-        for _, w in ipairs(handle:GetChildren()) do if w:IsA("Weld") then w:Destroy() end end
-        local att = handle:FindFirstChildOfClass("Attachment")
-        local tujuan = att and mine:FindFirstChild(att.Name, true)
-        bebas(handle)
-        if tujuan and tujuan:IsA("Attachment") then las(tujuan.Parent, handle, tujuan.CFrame, att.CFrame)
-        elseif mine:FindFirstChild("Head") then las(mine.Head, handle, CFrame.new(0, 0.5, 0), CFrame.new())
-        else acc:Destroy(); return end
-        acc.Parent = mine
-        table.insert(simpan.tambahan, acc)
-    end
-    local function pakai(src)
-        local mine = player.Character
-        if not mine then notify("Character missing"); return end
-        reset()
-        simpan = { char = mine, dilepas = {}, tambahan = {}, ubah = {} }
-        for _, o in ipairs(mine:GetChildren()) do
-            if KELAS[o.ClassName] then table.insert(simpan.dilepas, o); o.Parent = nil end
-        end
-        for _, o in ipairs(src:GetChildren()) do
-            if KELAS[o.ClassName] then
-                o.Archivable = true
-                local k = o:Clone()
-                if k:IsA("Accessory") then pasangAksesori(mine, k)
-                else k.Parent = mine; table.insert(simpan.tambahan, k) end
-            end
-        end
-        local head, asal = mine:FindFirstChild("Head"), src:FindFirstChild("Head")
-        if head and asal then
-            -- kepala: salinan ditempel di atas kepala sendiri yang disembunyikan
-            asal.Archivable = true
-            local k = asal:Clone()
-            for _, o in ipairs(k:GetDescendants()) do
-                if o:IsA("JointInstance") or o:IsA("LuaSourceContainer") or o:IsA("BillboardGui") then o:Destroy() end
-            end
-            k.Name = "CenchHead"; bebas(k)
-            las(head, k, CFrame.new(), CFrame.new())
-            k.Parent = mine
-            table.insert(simpan.tambahan, k)
-            set(head, "Transparency", 1)
-            local muka = head:FindFirstChildOfClass("Decal")
-            if muka then set(muka, "Transparency", 1) end
-        else
-            local muka = head and head:FindFirstChildOfClass("Decal")
-            local baru = src:FindFirstChild("face")
-            if muka and baru and baru:IsA("Decal") then set(muka, "Texture", baru.Texture) end
-        end
+        if asli and asli.char.Parent then ganti(asli.char, asli.baju) end
+        asli = nil
     end
     local function salin(name)
         task.spawn(function()
+            local mine = player.Character
+            if not mine then notify("Character missing"); return end
             local target = Players:FindFirstChild(name)
             local src, buatan = target and target.Character, false
             if not src then
-                local ok, id = pcall(function() return Players:GetUserIdFromNameAsync(name) end)
-                if not ok then notify("Username tidak ditemukan"); return end
-                buatan = true
-                ok, src = pcall(function() return Players:CreateHumanoidModelFromUserId(id) end)
-                if not ok then ok, src = pcall(function() return Players:GetCharacterAppearanceAsync(id) end) end
-                if not ok or not src then notify("Gagal ambil avatar"); return end
+                local ok, hasil = pcall(function()
+                    return Players:GetCharacterAppearanceAsync(Players:GetUserIdFromNameAsync(name))
+                end)
+                if not ok or not hasil then notify("Gagal ambil baju: " .. name); return end
+                src, buatan = hasil, true
             end
-            local ok = pcall(pakai, src)
+            local baju = bajuDari(src)
+            if #baju == 0 then notify("Tidak ada baju yang bisa disalin")
+            else
+                if not asli or asli.char ~= mine then
+                    local simpan = {}
+                    for _, o in ipairs(bajuDari(mine)) do table.insert(simpan, o:Clone()) end
+                    asli = { char = mine, baju = simpan }
+                end
+                ganti(mine, baju)
+                notify("Baju disalin (di layar lu): " .. name)
+            end
             if buatan then src:Destroy() end
-            notify(ok and ("Avatar (di layar lu): " .. name) or "Gagal pasang avatar")
         end)
     end
     return salin, reset
 end)()
+
+-- CPY: persis versi awal, hanya baju (terlihat di layar sendiri)
+function copyBajuAwal(name) -- global supaya hemat register
+    local t = Players:FindFirstChild(name)
+    local mine = player.Character
+    if not (t and t.Character and mine) then notify("Character missing"); return end
+    local classes = { Shirt = true, Pants = true, ShirtGraphic = true, BodyColors = true }
+    for _, o in ipairs(mine:GetChildren()) do if classes[o.ClassName] then o:Destroy() end end
+    for _, o in ipairs(t.Character:GetChildren()) do if classes[o.ClassName] then o:Clone().Parent = mine end end
+    notify("Copied avatar (local only): " .. name)
+end
 
 -- ============================================================
 -- ASSET & MUSIC
@@ -2379,7 +2345,7 @@ do -- UTILITY
                 local row = make("Frame", { Size = UDim2.new(1, 0, 0, 28), BackgroundColor3 = CREAM, LayoutOrder = i }, list)
                 border(row, 1)
                 label(row, { Size = UDim2.new(1, -90, 1, 0), Position = UDim2.new(0, 6, 0, 0), Text = name, TextSize = 9 })
-                button(row, "CPY", CYAN, function() copyAvatar(name) end,
+                button(row, "CPY", CYAN, function() copyBajuAwal(name) end,
                     { Size = UDim2.new(0, 38, 0, 22), Position = UDim2.new(1, -82, 0.5, -11), TextSize = 9 })
                 button(row, "TP", RED, function() teleportToPlayer(name) end,
                     { Size = UDim2.new(0, 36, 0, 22), Position = UDim2.new(1, -39, 0.5, -11), TextSize = 9 })
@@ -3734,54 +3700,86 @@ end)()
     slider(pages.visual, "Sensitivitas blur", 1, 30, peka, function(v) peka = v end)
 
     local page = pages.utility
-    section(page, "AVATAR (DI LAYAR SENDIRI)", PINK)
+    section(page, "BAJU AVATAR (DI LAYAR SENDIRI)", PINK)
     local c = card(page, 36, WHITE)
     local input = textBox(c, "Username atau nama pemain...", { Size = UDim2.new(1, -16, 0, 26), Position = UDim2.new(0, 8, 0, 5) })
     buttons(page, {
-        { "PAKAI AVATAR", GREEN, function()
+        { "PAKAI BAJU", GREEN, function()
             local nama = input.Text:gsub("%s+", "")
             if nama == "" then notify("Isi username dulu"); return end
             local p = findPlayer(nama)
             copyAvatar(p and p.Name or nama)
         end },
-        { "AVATAR ASLI", WHITE, function() resetAvatar(); notify("Avatar kembali") end },
+        { "BAJU ASLI", WHITE, function() resetAvatar(); notify("Baju kembali") end },
     })
     table.insert(cleanups, function() setNofall(false); setBlur(false); resetAvatar() end)
 end)()
 
-;(function() -- ANTI HIT: posisi di server diangkat selama penyerang dekat (pakai mekanisme HIDE)
-    local on, radius, terakhir = false, 14, 0
-    local function mengancam(p)
-        local char = p.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if not hum or hum.Health <= 0 then return false end
-        if p.Team and p.Team == player.Team then return false end
-        if char:FindFirstChildOfClass("Tool") then return true end
-        local tim = p.Team and p.Team.Name:lower() or ""
-        return tim:find("killer") ~= nil or tim:find("murder") ~= nil or tim:find("beast") ~= nil
-    end
-    local punyaku = false -- true kalau Hide dinyalakan oleh Anti Hit, bukan oleh toggle Hide Me
-    local function berhenti()
-        if punyaku then punyaku = false; state.hidden = false end
-    end
-    -- RenderStepped: posisi di sini sudah dikembalikan ke posisi asli oleh bagian HIDE
-    connect(RunService.RenderStepped, function()
-        if not on then return end
-        local _, rp, hum = getChar()
-        if not (rp and hum) or hum.Health <= 0 then berhenti(); return end
+;(function() -- ANTI HIT: teleport pendek menjauh saat penyerang dekat
+    local on, radius, terakhir = false, 18, 0
+    local npc, scanTerakhir, kabar = {}, 0, 0
+    local jauh = 15 -- stud per lompatan menghindar
+    local function lari(c, rp, dari)
+        local arah = Vector3.new(rp.Position.X - dari.X, 0, rp.Position.Z - dari.Z)
+        if arah.Magnitude < 0.1 then arah = Vector3.new(1, 0, 0) end
+        arah = arah.Unit
+        local params = RaycastParams.new()
+        params.FilterType = Enum.RaycastFilterType.Exclude
+        local abai = { c, worldFolder }
         for _, p in ipairs(Players:GetPlayers()) do
-            local r = p ~= player and playerRoot(p)
-            if r and (r.Position - rp.Position).Magnitude < radius and mengancam(p) then
-                terakhir = os.clock()
-                if not state.hidden then punyaku = true; state.hidden = true end
-                return
+            if p ~= player and p.Character then table.insert(abai, p.Character) end
+        end
+        params.FilterDescendantsInstances = abai
+        params.RespectCanCollide = true
+        -- lurus menjauh, lalu serong dan samping; tidak menembus tembok dan harus ada lantai
+        for _, sudut in ipairs({ 0, 45, -45, 90, -90, 135, -135 }) do
+            local geser = CFrame.Angles(0, math.rad(sudut), 0):VectorToWorldSpace(arah) * jauh
+            if not workspace:Raycast(rp.Position, geser, params) then
+                local lantai = workspace:Raycast(rp.Position + geser, Vector3.new(0, -20, 0), params)
+                if lantai then
+                    local tinggi = math.max(rp.Position.Y, lantai.Position.Y + 3)
+                    moveRoot(rp, rp.CFrame.Rotation + Vector3.new(lantai.Position.X, tinggi, lantai.Position.Z))
+                    return
+                end
             end
         end
-        if os.clock() - terakhir > 1 then berhenti() end
+        moveRoot(rp, rp.CFrame + Vector3.new(0, jauh, 0)) -- terpojok: lompat ke atas
+    end
+    -- siapa pun yang hidup dan bukan setim, pemain maupun NPC
+    local function pendekat(rp)
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= player and not (p.Team and p.Team == player.Team) then
+                local r = playerRoot(p)
+                local h = r and p.Character:FindFirstChildOfClass("Humanoid")
+                if h and h.Health > 0 and (r.Position - rp.Position).Magnitude < radius then return r, p.Name end
+            end
+        end
+        if os.clock() - scanTerakhir > 2 then
+            scanTerakhir, npc = os.clock(), {}
+            for _, o in ipairs(workspace:GetDescendants()) do
+                if o:IsA("Humanoid") and o.Parent and not Players:GetPlayerFromCharacter(o.Parent) then table.insert(npc, o) end
+            end
+        end
+        for _, h in ipairs(npc) do
+            local r = h.Parent and h.Parent:FindFirstChild("HumanoidRootPart")
+            if r and h.Health > 0 and (r.Position - rp.Position).Magnitude < radius then return r, h.Parent.Name end
+        end
+        return nil
+    end
+    connect(RunService.Heartbeat, function()
+        if not on or os.clock() - terakhir < 0.3 then return end
+        local c, rp, hum = getChar()
+        if not (rp and hum) or hum.Health <= 0 then return end
+        local r, nama = pendekat(rp)
+        if not r then return end
+        terakhir = os.clock()
+        lari(c, rp, r.Position)
+        if os.clock() - kabar > 2 then kabar = os.clock(); notify("Menjauh dari " .. nama) end
     end)
     section(pages.survival, "ANTI HIT", GREEN)
-    toggle(pages.survival, "Anti Hit", "Badan tetap di tempat di layar lu.", false, function(v) on = v; if not v then berhenti() end end)
-    slider(pages.survival, "Jarak aktif Anti Hit", 6, 30, radius, function(v) radius = v end)
+    toggle(pages.survival, "Anti Hit", "Menjauh kalau ada yang dekat.", false, function(v) on = v end)
+    slider(pages.survival, "Jarak teleport", 6, 30, jauh, function(v) jauh = v end)
+    slider(pages.survival, "Jarak deteksi", 6, 30, radius, function(v) radius = v end)
 end)()
 
 -- DASHBOARD LOOP
