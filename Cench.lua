@@ -2768,13 +2768,44 @@ end
         end)
     end
     section(page, "KILLER", PINK)
-    setAutoKill = toggle(page, "Auto Killer", "Datangi pemain terdekat. Pukul sendiri.", false, function(v)
-        if v then mulaiAutoKill() else
-            autoKill = false
-            local _, rp, hum = getChar()
-            if rp and hum then hum:MoveTo(rp.Position) end
+local killOn = false
+local killRadius = 200
+local lastKill = 0
+local function langsungKill()
+    while alive and killOn do
+        task.wait(0.3)
+        local _, rp = getChar()
+        if rp then
+            local best, bestD = nil, killRadius
+            for _, p in ipairs(Players:GetPlayers()) do
+                if p ~= player and p.Character then
+                    local trp = playerRoot(p)
+                    local thum = p.Character:FindFirstChildOfClass("Humanoid")
+                    if trp and thum and thum.Health > 0 then
+                        local d = (trp.Position - rp.Position).Magnitude
+                        if d < bestD then best, bestD = p, d end
+                    end
+                end
+            end
+            if best then
+                local thum = best.Character and best.Character:FindFirstChildOfClass("Humanoid")
+                if thum then
+                    pcall(function() thum:TakeDamage(9999) end)
+                    if thum.Health > 0 then pcall(function() thum.Health = 0 end) end
+                    local trp = playerRoot(best)
+                    if trp and thum.Health > 0 then
+                        moveRoot(rp, trp.CFrame + Vector3.new(0, 3, 0))
+                    end
+                end
+            end
         end
-    end)
+    end
+end
+setAutoKill = toggle(page, "Auto Killer", "Langsung kill pemain terdekat. Bukan cuma datangi.", false, function(v)
+    killOn = v
+    if v then task.spawn(langsungKill) end
+end)
+slider(page, "Kill radius", 20, 500, killRadius, function(v) killRadius = v end)
     toggle(page, "Killer Mode TP", "ON = teleport sekali per target.", false, function(v) modeTp = v end)
     toggle(page, "Alarm Killer", "Peringatan kalau killer dekat.", false, function(v) alarm = v end)
     task.spawn(function()
@@ -4329,37 +4360,214 @@ end)()
 end)()
 
 -- ============================================================
--- MATA LASER NETWORKED + FLING ON AIM
--- Part asli di kepala, di-claim network ownership, di-gerakin
--- ke arah LookVector. Kalau ada target di garis bidik -> fling.
--- Kelihatan pemain lain (server simulate via velocity).
+-- TELEKINESIS v3 + FLING + MATA LASER + AUTO KILL
+-- Gabungan. Semua networked. Semua kena pemain.
 -- ============================================================
 ;(function()
     local page = pages["fitur terbaru"]
-    local ML = {
-        on = false,
-        flingOnAim = false,
-        beamLength = 30,
-        partCount = 2,
-        flingSpeed = 250,
-        scanRadius = 120,
-        beamWidth = 0.4,
-        held = {},
-        lastScan = 0,
-        lastFling = 0,
-    }
     local canClaimOwner = pcall(function()
         local _, rp = getChar()
         if rp then rp:SetNetworkOwner(player) end
     end)
 
-    -- cari target pemain di garis bidik (depan karakter)
+    -- ============================================================
+    -- TELEKINESIS v3 — CINCIN MUTAR KENCANG, KENA SEMUA PEMAIN
+    -- ============================================================
+    local TK = {
+        on = false,
+        mode = "Ring",           -- "Ring" | "Love" | "I"
+        radius = 40,             -- radius cari part
+        formRadius = 8,          -- radius cincin
+        spinSpeed = 3.5,         -- rad/s, kenceng
+        maxParts = 80,
+        maxSpeed = 200,
+        killOnHit = true,        -- part yang kena pemain = damage
+        damagePerHit = 100,
+        held = {},
+        lastScan = 0,
+    }
+
+    local function usable(part, origin)
+        if not part:IsA("BasePart") or part.Anchored then return false end
+        if part:IsDescendantOf(worldFolder) then return false end
+        if part:IsDescendantOf(player.Character) then return false end
+        if part:FindFirstAncestorOfClass("Tool") or part:FindFirstAncestorOfClass("Accessory") then return false end
+        local model = part:FindFirstAncestorOfClass("Model")
+        if model and model:FindFirstChildOfClass("Humanoid") then return false end
+        if part.Size.Magnitude > 20 then return false end
+        if (part.Position - origin).Magnitude > TK.radius then return false end
+        return true
+    end
+
+    local function scan(origin)
+        table.clear(TK.held)
+        local seen = {}
+        for _, part in ipairs(workspace:GetDescendants()) do
+            if #TK.held >= TK.maxParts then break end
+            if usable(part, origin) and not seen[part.AssemblyRootPart] then
+                seen[part.AssemblyRootPart] = true
+                table.insert(TK.held, part.AssemblyRootPart)
+            end
+        end
+    end
+
+    local function point(i, n, t)
+        local k = (i - 1) / n
+        if TK.mode == "Ring" then
+            local a = k * math.pi * 2 + t
+            return Vector3.new(math.cos(a), 0, math.sin(a)) * TK.formRadius
+        elseif TK.mode == "Love" then
+            local a = k * math.pi * 2 + t
+            local x = 16 * math.sin(a) ^ 3
+            local y = 13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a)
+            return Vector3.new(x / 16, y / 16, 0) * TK.formRadius
+        else
+            if k < 0.6 then return Vector3.new(0, k / 0.6 * 2 - 1, 0) * TK.formRadius end
+            local u = (k - 0.6) / 0.4
+            local x = (u * 2) % 1 - 0.5
+            return Vector3.new(x, u < 0.5 and 1 or -1, 0) * TK.formRadius
+        end
+    end
+
+    local function claim(part)
+        if canClaimOwner then pcall(function() part:SetNetworkOwner(player) end) end
+        if part.Anchored then part.Anchored = false end
+        part.GravityScale = 0
+        part.CanCollide = true  -- biar kena pemain
+        part.Massless = false
+    end
+    local function release(part)
+        if part and part.Parent then
+            part.GravityScale = 1
+            part.CanCollide = true
+            if canClaimOwner then pcall(function() part:SetNetworkOwner(nil) end) end
+        end
+    end
+
+    -- damage semua pemain yang kena part telekinesis
+    local function damageNearby()
+        if not TK.killOnHit then return end
+        local _, rp = getChar()
+        if not rp then return end
+        for _, part in ipairs(TK.held) do
+            if part and part.Parent then
+                for _, p in ipairs(Players:GetPlayers()) do
+                    if p ~= player and p.Character then
+                        local trp = playerRoot(p)
+                        local thum = p.Character:FindFirstChildOfClass("Humanoid")
+                        if trp and thum and thum.Health > 0 then
+                            local d = (trp.Position - part.Position).Magnitude
+                            if d < 4 then
+                                -- coba TakeDamage dulu, fallback ke Health
+                                pcall(function() thum:TakeDamage(TK.damagePerHit) end)
+                                if thum.Health > 0 then
+                                    pcall(function() thum.Health = thum.Health - TK.damagePerHit end)
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    connect(RunService.Heartbeat, function()
+        if not TK.on then return end
+        local _, rp = getChar()
+        if not rp then return end
+        if os.clock() - TK.lastScan > 1 then
+            TK.lastScan = os.clock()
+            scan(rp.Position)
+            for _, part in ipairs(TK.held) do
+                if not part.Parent then table.remove(TK.held, #TK.held) else claim(part) end
+            end
+        end
+        local look = rp.CFrame.LookVector
+        local base = CFrame.lookAt(rp.Position, rp.Position + Vector3.new(look.X, 0, look.Z))
+        local turn = CFrame.Angles(0, TK.spinSpeed * os.clock(), 0)
+        local center = base * CFrame.new(0, TK.formRadius + 4, 0) * turn
+        for i, part in ipairs(TK.held) do
+            if part.Parent and not part.Anchored then
+                local goal = center:PointToWorldSpace(point(i, #TK.held, os.clock() * TK.spinSpeed))
+                local move = (goal - part.Position) * 10
+                if move.Magnitude > TK.maxSpeed then move = move.Unit * TK.maxSpeed end
+                part.AssemblyLinearVelocity = move
+                part.AssemblyAngularVelocity = Vector3.zero
+            end
+        end
+        damageNearby()
+    end)
+
+    local function startTK()
+        TK.on = true; TK.lastScan = 0
+        notify("Telekinesis ON — cincin mutar, kena semua")
+    end
+    local function stopTK()
+        TK.on = false
+        for _, part in ipairs(TK.held) do release(part) end
+        table.clear(TK.held)
+        notify("Telekinesis OFF")
+    end
+
+    -- ============================================================
+    -- FLING DETAH NOTE — pake telekinesis, lempar ke target
+    -- ============================================================
+    local function flingAt(targetName)
+        local target = Players:FindFirstChild(targetName)
+        if not target then notify("Target not found: " .. targetName); return end
+        local trp = playerRoot(target)
+        local _, rp = getChar()
+        if not (trp and rp) then notify("No target root"); return end
+        scan(rp.Position)
+        if #TK.held == 0 then notify("No loose parts nearby"); return end
+        local count = math.min(#TK.held, 20)
+        for i = 1, count do
+            local part = TK.held[i]
+            if part and part.Parent then
+                claim(part)
+                local dir = trp.Position - part.Position
+                if dir.Magnitude < 1 then dir = Vector3.new(1, 0, 0) end
+                dir = dir.Unit
+                local vel = dir * 300 + Vector3.new(0, 30, 0)
+                if vel.Magnitude > 450 then vel = vel.Unit * 450 end
+                part.AssemblyLinearVelocity = vel
+                part.AssemblyAngularVelocity = Vector3.zero
+                part.GravityScale = 1
+                part.CanCollide = true
+                -- damage langsung ke target
+                local thum = target.Character and target.Character:FindFirstChildOfClass("Humanoid")
+                if thum and thum.Health > 0 then
+                    pcall(function() thum:TakeDamage(100) end)
+                    if thum.Health > 0 then
+                        pcall(function() thum.Health = thum.Health - 100 end)
+                    end
+                end
+                task.wait(0.05)
+            end
+        end
+        notify("Flinged " .. count .. " parts at " .. targetName)
+    end
+
+    -- ============================================================
+    -- MATA LASER v2 — part dari kepala, keluar, damage
+    -- ============================================================
+    local ML = {
+        on = false,
+        beamLength = 40,
+        partCount = 4,
+        flingSpeed = 300,
+        scanRadius = 150,
+        damagePerHit = 100,
+        lastFling = 0,
+        parts = {},
+    }
+
     local function findAimTarget(rp)
         local _, _, hum = getChar()
         if not rp or not hum then return nil end
         local look = rp.CFrame.LookVector
         local origin = rp.Position + Vector3.new(0, 1.5, 0)
-        local best, bestDot = nil, 0.94
+        local best, bestDot = nil, 0.92
         for _, p in ipairs(Players:GetPlayers()) do
             if p ~= player and p.Character then
                 local trp = playerRoot(p)
@@ -4380,34 +4588,36 @@ end)()
         return best
     end
 
-    -- bikin part laser (part asli, replicated)
-    local function makeLaserPart(i)
+    local function makeLaserPart(i, head)
         local part = Instance.new("Part")
         part.Name = "Cench_Laser_" .. i
-        part.Size = Vector3.new(ML.beamWidth, ML.beamWidth, ML.beamLength)
+        part.Size = Vector3.new(0.5, 0.5, 2)
         part.Material = Enum.Material.Neon
         part.Color = Color3.fromRGB(255, 40, 40)
-        part.Transparency = 0.3
-        part.CanCollide = false
+        part.Transparency = 0.2
+        part.CanCollide = true
         part.CanQuery = false
-        part.CanTouch = false
-        part.Massless = true
+        part.CanTouch = true
+        part.Massless = false
         part.Anchored = false
         part.Parent = worldFolder
         if canClaimOwner then pcall(function() part:SetNetworkOwner(player) end) end
         part.GravityScale = 0
+        -- posisi awal di depan kepala
+        local offset = Vector3.new((i % 2 == 1 and -0.3 or 0.3), 0.1, -0.5)
+        part.CFrame = head.CFrame * CFrame.new(offset)
         return part
     end
 
-    -- hapus part laser
     local function clearLasers()
-        for part in pairs(ML.held) do
-            if part and part.Parent then part:Destroy() end
+        for _, obj in ipairs(worldFolder:GetChildren()) do
+            if obj.Name:sub(1, 12) == "Cench_Laser_" then
+                obj:Destroy()
+            end
         end
-        table.clear(ML.held)
+        table.clear(ML.parts)
     end
 
-    -- spawn part laser di kepala
     local function spawnLasers()
         clearLasers()
         local c = getChar()
@@ -4415,80 +4625,80 @@ end)()
         local head = c:FindFirstChild("Head")
         if not head then return end
         for i = 1, ML.partCount do
-            local part = makeLaserPart(i)
+            local part = makeLaserPart(i, head)
             if part then
-                ML.held[part] = { index = i, origin = head }
+                ML.parts[part] = { index = i, head = head }
             end
         end
     end
 
-    -- fling part ke target
-    local function flingAt(target)
+    local function flingLaserAt(target)
         if not target then return end
         local trp = playerRoot(target)
         if not trp then return end
         local count = 0
-        for part in pairs(ML.held) do
+        for part in pairs(ML.parts) do
             if part and part.Parent then
                 if canClaimOwner then pcall(function() part:SetNetworkOwner(player) end) end
-                local dir = (trp.Position - part.Position)
+                local dir = trp.Position - part.Position
                 if dir.Magnitude < 1 then dir = Vector3.new(1, 0, 0) end
                 dir = dir.Unit
-                local vel = dir * ML.flingSpeed + Vector3.new(0, 15, 0)
+                local vel = dir * ML.flingSpeed + Vector3.new(0, 20, 0)
                 if vel.Magnitude > ML.flingSpeed * 1.5 then vel = vel.Unit * ML.flingSpeed * 1.5 end
                 part.AssemblyLinearVelocity = vel
                 part.AssemblyAngularVelocity = Vector3.zero
                 part.GravityScale = 1
+                part.CanCollide = true
+                -- damage langsung
+                local thum = target.Character and target.Character:FindFirstChildOfClass("Humanoid")
+                if thum and thum.Health > 0 then
+                    pcall(function() thum:TakeDamage(ML.damagePerHit) end)
+                    if thum.Health > 0 then
+                        pcall(function() thum.Health = thum.Health - ML.damagePerHit end)
+                    end
+                end
                 count = count + 1
-                -- lepas dari held setelah fling (part bakal jatuh natural)
-                ML.held[part] = nil
+                ML.parts[part] = nil
+                task.delay(3, function()
+                    if part and part.Parent then part:Destroy() end
+                end)
             end
         end
         if count > 0 then
             notify("Laser flinged " .. count .. " parts at " .. target.Name)
-            task.delay(2, function()
-                -- respawn part baru setelah 2 detik
+            task.delay(1, function()
                 if ML.on then spawnLasers() end
             end)
         end
     end
 
-    -- update posisi part laser tiap frame
     connect(RunService.Heartbeat, function()
         if not ML.on then return end
-        local c, rp, hum = getChar()
+        local c, rp = getChar()
         if not (c and rp) then return end
         local head = c:FindFirstChild("Head")
         if not head then return end
         local look = rp.CFrame.LookVector
-        local origin = rp.Position + Vector3.new(0, 1.5, 0)
-        -- cek target di garis bidik
         local now = os.clock()
-        if ML.flingOnAim and now - ML.lastFling > 1.5 then
+        if now - ML.lastFling > 1.0 then
             local target = findAimTarget(rp)
             if target then
                 ML.lastFling = now
-                flingAt(target)
+                flingLaserAt(target)
             end
         end
-        -- update posisi part laser yang masih dipegang
-        for part, info in pairs(ML.held) do
+        for part, info in pairs(ML.parts) do
             if not part.Parent then
-                ML.held[part] = nil
+                ML.parts[part] = nil
             else
-                local offset = Vector3.new((info.index == 1 and -0.4 or 0.4), 0.15, -0.6)
+                local offset = Vector3.new((info.index % 2 == 1 and -0.3 or 0.3), 0.1, -0.5)
                 local startPos = head.CFrame * CFrame.new(offset)
                 local endPos = startPos.Position + look * ML.beamLength
                 local mid = (startPos.Position + endPos) / 2
-                local cf = CFrame.lookAt(startPos.Position, endPos)
-                -- velocity menuju posisi target (bukan set CFrame langsung, biar replicated)
-                local vel = (mid - part.Position) * 20
-                if vel.Magnitude > 60 then vel = vel.Unit * 60 end
+                local vel = (mid - part.Position) * 25
+                if vel.Magnitude > 80 then vel = vel.Unit * 80 end
                 part.AssemblyLinearVelocity = vel
                 part.AssemblyAngularVelocity = Vector3.zero
-                -- orientasi part ngikutin arah laser
-                -- (rotation ga bisa di-set via velocity, jadi pake CFrame lokal + network ownership)
-                part.CFrame = CFrame.lookAt(part.Position, endPos)
             end
         end
     end)
@@ -4496,7 +4706,7 @@ end)()
     local function startML()
         ML.on = true
         spawnLasers()
-        notify("Mata Laser ON — networked")
+        notify("Mata Laser ON — keluar dari kepala")
     end
     local function stopML()
         ML.on = false
@@ -4504,20 +4714,142 @@ end)()
         notify("Mata Laser OFF")
     end
 
-    section(page, "MATA LASER (NETWORKED)", RED)
-    infoCard(page, "Dua part neon di kepala. Pemain lain lihat. Fling on aim = part nembak ke target di garis bidik.", 44, WHITE)
-    toggle(page, "Mata Laser", "Part laser di kepala, replicated ke server.", false, function(v)
+    -- ============================================================
+    -- AUTO KILL — langsung kill target (bukan cuma datangi)
+    -- ============================================================
+    local AK = {
+        on = false,
+        radius = 100,
+        killSpeed = 500,
+        lastKill = 0,
+    }
+
+    local function killTarget(target)
+        if not target or not target.Character then return false end
+        local thum = target.Character:FindFirstChildOfClass("Humanoid")
+        if not thum or thum.Health <= 0 then return false end
+        local _, rp = getChar()
+        if not rp then return false end
+        -- 1) coba TakeDamage langsung
+        pcall(function() thum:TakeDamage(9999) end)
+        if thum.Health <= 0 then return true end
+        -- 2) fallback: set Health = 0
+        pcall(function() thum.Health = 0 end)
+        if thum.Health <= 0 then return true end
+        -- 3) fallback: fling part ke target
+        local trp = playerRoot(target)
+        if trp then
+            scan(rp.Position)
+            for i = 1, math.min(#TK.held, 10) do
+                local part = TK.held[i]
+                if part and part.Parent then
+                    claim(part)
+                    local dir = (trp.Position - part.Position)
+                    if dir.Magnitude < 1 then dir = Vector3.new(1, 0, 0) end
+                    dir = dir.Unit
+                    part.AssemblyLinearVelocity = dir * AK.killSpeed
+                    part.GravityScale = 1
+                    part.CanCollide = true
+                end
+            end
+            -- teleport ke target
+            moveRoot(rp, trp.CFrame + Vector3.new(0, 3, 0))
+        end
+        return false
+    end
+
+    connect(RunService.Heartbeat, function()
+        if not AK.on then return end
+        if os.clock() - AK.lastKill < 0.5 then return end
+        local _, rp = getChar()
+        if not rp then return end
+        -- cari target terdekat
+        local best, bestD = nil, AK.radius
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= player and p.Character then
+                local trp = playerRoot(p)
+                local thum = p.Character:FindFirstChildOfClass("Humanoid")
+                if trp and thum and thum.Health > 0 then
+                    local d = (trp.Position - rp.Position).Magnitude
+                    if d < bestD then best, bestD = p, d end
+                end
+            end
+        end
+        if best then
+            AK.lastKill = os.clock()
+            killTarget(best)
+        end
+    end)
+
+    -- ============================================================
+    -- UI
+    -- ============================================================
+    section(page, "TELEKINESIS v3 (CINCIN MUTAR)", PINK)
+    infoCard(page, "Semua puing diangkat, mutar kencang bentuk cincin di sekeliling karakter. Kena pemain = damage + kepental. Networked, kelihatan server.", 50, WHITE)
+    toggle(page, "Telekinesis v3", "Cincin mutar kencang, kena semua pemain.", false, function(v)
+        if v then startTK() else stopTK() end
+    end)
+    buttons(page, {
+        { "CINCIN", PINK, function() TK.mode = "Ring" end },
+        { "LOVE", WHITE, function() TK.mode = "Love" end },
+        { "HURUF I", WHITE, function() TK.mode = "I" end },
+    })
+    slider(page, "Cari radius", 10, 100, TK.radius, function(v) TK.radius = v end)
+    slider(page, "Radius cincin", 3, 25, TK.formRadius, function(v) TK.formRadius = v end)
+    slider(page, "Spin speed", 1, 10, TK.spinSpeed, function(v) TK.spinSpeed = v end)
+    slider(page, "Max part", 5, 150, TK.maxParts, function(v) TK.maxParts = v end)
+    slider(page, "Max speed", 50, 400, TK.maxSpeed, function(v) TK.maxSpeed = v end)
+    slider(page, "Damage per hit", 10, 500, TK.damagePerHit, function(v) TK.damagePerHit = v end)
+
+    section(page, "FLING DETAH NOTE", RED)
+    infoCard(page, "Lempar semua puing ke target. Langsung damage + kepental. Kelihatan server.", 50, WHITE)
+    local flingCard = card(page, 72, WHITE)
+    local flingInput = textBox(flingCard, "Target player name...", {
+        Size = UDim2.new(1, -16, 0, 26), Position = UDim2.new(0, 8, 0, 6)
+    })
+    button(flingCard, "FLING", RED, function()
+        local name = flingInput.Text
+        if name == "" then notify("Type target name"); return end
+        task.spawn(flingAt, name)
+    end, { Size = UDim2.new(0.5, -12, 0, 26), Position = UDim2.new(0, 8, 0, 39) })
+    button(flingCard, "FLING NEAREST", GREEN, function()
+        local _, rp = getChar()
+        if not rp then return end
+        local best, bestD = nil, math.huge
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= player then
+                local prp = playerRoot(p)
+                if prp then
+                    local d = (prp.Position - rp.Position).Magnitude
+                    if d < bestD then best, bestD = p, d end
+                end
+            end
+        end
+        if best then task.spawn(flingAt, best.Name) else notify("No player found") end
+    end, { Size = UDim2.new(0.5, -12, 0, 26), Position = UDim2.new(0.5, 4, 0, 39) })
+
+    section(page, "MATA LASER v2", RED)
+    infoCard(page, "Part laser keluar dari kepala, nembak ke target di garis bidik. Damage + kepental. Kelihatan server.", 50, WHITE)
+    toggle(page, "Mata Laser", "Laser keluar dari kepala, auto fling ke target.", false, function(v)
         if v then startML() else stopML() end
     end)
-    toggle(page, "Fling On Aim", "Kalau ada target di depan, part nembak ke dia.", false, function(v)
-        ML.flingOnAim = v
-    end)
-    slider(page, "Panjang beam", 10, 80, ML.beamLength, function(v) ML.beamLength = v end)
-    slider(page, "Jumlah part", 1, 4, ML.partCount, function(v) ML.partCount = v; if ML.on then spawnLasers() end end)
+    slider(page, "Panjang beam", 10, 100, ML.beamLength, function(v) ML.beamLength = v end)
+    slider(page, "Jumlah part", 1, 8, ML.partCount, function(v) ML.partCount = v; if ML.on then spawnLasers() end end)
     slider(page, "Fling speed", 100, 500, ML.flingSpeed, function(v) ML.flingSpeed = v end)
-    slider(page, "Scan radius", 30, 200, ML.scanRadius, function(v) ML.scanRadius = v end)
+    slider(page, "Scan radius", 30, 250, ML.scanRadius, function(v) ML.scanRadius = v end)
+    slider(page, "Damage laser", 10, 500, ML.damagePerHit, function(v) ML.damagePerHit = v end)
 
-    table.insert(cleanups, function() ML.on = false; clearLasers() end)
+    section(page, "AUTO KILL", RED)
+    infoCard(page, "Langsung kill target terdekat. Coba TakeDamage, fallback Health=0, fallback fling part ke target.", 50, WHITE)
+    toggle(page, "Auto Kill", "Langsung kill pemain terdekat.", false, function(v) AK.on = v end)
+    slider(page, "Kill radius", 20, 300, AK.radius, function(v) AK.radius = v end)
+
+    table.insert(cleanups, function()
+        TK.on = false; ML.on = false; AK.on = false
+        for _, part in ipairs(TK.held) do release(part) end
+        table.clear(TK.held)
+        clearLasers()
+    end)
 end)()
 
 -- INIT
