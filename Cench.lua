@@ -5021,6 +5021,171 @@ end)()
     table.insert(cleanups, function() sesi = sesi + 1 end)
 end)()
 
+-- HIASAN: tekstur tombol, logo, suara klik, ikan, tema musik, neon (kosmetik)
+;(function()
+    local TS = game:GetService("TweenService")
+    local rgb = Color3.fromRGB
+    local PUTIH, GELAP = rgb(240,240,248), rgb(12,12,18)
+    local SUARA = "rbxasset://sounds/clickfast.wav" -- boleh ganti rbxassetid://ID
+
+    local klik = make("Sound", { Name = "Cench_Klik", SoundId = SUARA, Volume = 0.6 }, SoundService)
+    table.insert(cleanups, function() klik:Destroy() end)
+
+    -- tekstur mengkilap + suara klik
+    local function hias(b)
+        if not b:IsA("TextButton") then return end
+        connect(b.Activated, function() SoundService:PlayLocalSound(klik) end)
+        if b.Text == "" or b:FindFirstChildOfClass("UIGradient") then return end
+        make("UIGradient", { Rotation = 90, Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, rgb(255,255,255)), ColorSequenceKeypoint.new(0.48, rgb(220,220,225)),
+            ColorSequenceKeypoint.new(0.52, rgb(170,170,180)), ColorSequenceKeypoint.new(1, rgb(205,205,215)) }) }, b)
+        make("Frame", { Size = UDim2.new(1, -8, 0, 1), Position = UDim2.new(0, 4, 0, 2),
+            BackgroundColor3 = PUTIH, BackgroundTransparency = 0.7, Active = false }, b)
+    end
+    for _, o in ipairs(gui:GetDescendants()) do hias(o) end
+    connect(gui.DescendantAdded, function(o) task.defer(hias, o) end)
+
+    -- bentuk dasar untuk logo (koordinat kotak 44x44, titik tengah)
+    local function b(p, x, y, w, h, warna, bulat, putar)
+        local f = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, x, 0, y),
+            Size = UDim2.new(0, w, 0, h), BackgroundColor3 = warna, Rotation = putar or 0, Active = false }, p)
+        if bulat then round(f, bulat) end
+        return f
+    end
+    local function ikan(p, warna)
+        b(p, 10, 22, 13, 13, warna, 2, 45)
+        b(p, 26, 22, 28, 18, warna, 20)
+        b(p, 34, 19, 5, 5, PUTIH, 20)
+        b(p, 35, 19, 2, 2, GELAP, 20)
+    end
+    local LOGO = {
+        fishing = ikan,
+        extra = function(p, w) -- nada musik
+            b(p,13,33,12,9,w,20,-20); b(p,32,29,12,9,w,20,-20)
+            b(p,18,21,3,24,w); b(p,37,17,3,24,w); b(p,27,8,22,6,w,1,-12)
+        end,
+        horror = function(p, w) -- tengkorak
+            b(p,22,18,32,28,PUTIH,14); b(p,22,33,20,12,PUTIH,3)
+            b(p,15,19,9,10,w,20); b(p,29,19,9,10,w,20); b(p,22,27,4,4,GELAP,1,45)
+            for i = -1, 1 do b(p,22+i*6,36,2,7,GELAP) end
+        end,
+        home = function(p, w) b(p,22,19,23,23,w,2,45); b(p,22,29,26,20,w,2); b(p,22,33,8,12,GELAP,2) end,
+        survival = function(p, w) b(p,22,19,30,24,w,6); b(p,22,28,21,21,w,3,45); b(p,22,21,4,16,PUTIH); b(p,22,21,16,4,PUTIH) end,
+        visual = function(p, w) b(p,22,22,38,22,PUTIH,20); b(p,22,22,18,18,w,20); b(p,22,22,8,8,GELAP,20) end,
+        record = function(p, w) b(p,22,22,36,36,PUTIH,20); b(p,22,22,30,30,GELAP,20); b(p,22,22,18,18,w,20) end,
+        utility = function(p, w)
+            for i = 0, 3 do b(p,22,22,36,8,w,2,i*45) end
+            b(p,22,22,26,26,w,20); b(p,22,22,10,10,GELAP,20)
+        end,
+        plus = function(p, w) b(p,22,22,34,11,w,4); b(p,22,22,11,34,w,4) end,
+    }
+    local function permata(p, w) b(p,22,22,26,26,w,3,45); b(p,22,22,12,12,PUTIH,2,45) end
+
+    local JUDUL = { home = "MARKAS", survival = "SURVIVAL", record = "STUDIO REKAM", fishing = "DERMAGA",
+        visual = "LENSA", utility = "BENGKEL", extra = "MUSIC LOUNGE", plus = "EXTRA GEAR",
+        horror = "RUMAH HOROR", nds = "ZONA BENCANA", ["fitur terbaru"] = "NEON LAB" }
+    local WARNA = { home = rgb(140,110,255), survival = rgb(60,200,130), record = rgb(255,80,100),
+        fishing = rgb(70,180,255), visual = rgb(110,150,255), utility = rgb(255,170,50),
+        extra = rgb(235,80,255), plus = rgb(160,110,255), horror = rgb(190,10,20),
+        nds = rgb(220,160,80), ["fitur terbaru"] = rgb(0,235,220) }
+
+    local piringan, neonBanner
+    for id, page in pairs(pages) do
+        local w = WARNA[id] or WARNA.home
+        local card = make("Frame", { Size = UDim2.new(1, 0, 0, 58), LayoutOrder = -1000,
+            BackgroundColor3 = rgb(255,255,255) }, page)
+        round(card, 12)
+        local grad = make("UIGradient", { Color = ColorSequence.new(w:Lerp(GELAP, 0.45), GELAP) }, card)
+        make("UIStroke", { Color = w, Thickness = 1.5 }, card)
+        local kotak = make("Frame", { Size = UDim2.new(0, 44, 0, 44), Position = UDim2.new(0, 9, 0, 7),
+            BackgroundTransparency = 1 }, card)
+        if id == "extra" then
+            piringan = b(kotak,22,22,44,44,rgb(8,8,10),30)
+            for _, s in ipairs({ 36, 28 }) do
+                local alur = b(piringan,22,22,s,s,rgb(8,8,10),30)
+                make("UIStroke", { Color = rgb(70,70,80) }, alur)
+            end
+            b(piringan,22,22,16,16,w,30); b(piringan,22,16,3,6,PUTIH,2)
+        else
+            (LOGO[id] or permata)(kotak, w)
+        end
+        label(card, { Size = UDim2.new(1, -70, 1, 0), Position = UDim2.new(0, 64, 0, 0),
+            Text = JUDUL[id] or id:upper(), TextSize = 17,
+            Font = id == "horror" and Enum.Font.Creepster or Enum.Font.GothamBlack })
+        if id == "fitur terbaru" then neonBanner = grad end
+    end
+
+    -- latar khusus per tab
+    local sesi = 0
+    local function latar(id)
+        sesi = sesi + 1
+        local punyaku = sesi
+        local layer = panel:FindFirstChild("TemaLatar")
+        if not layer then return end
+        if id == "fishing" then
+            make("Frame", { Size = UDim2.new(1,0,0.18,0), Position = UDim2.new(0,0,0.82,0),
+                BackgroundColor3 = rgb(4,18,34), Active = false }, layer)
+            task.spawn(function()
+                while alive and sesi == punyaku do
+                    if panel.Visible then
+                        local kanan = math.random() < 0.5
+                        local y = math.random(15, 85) / 100
+                        local f = make("Frame", { Size = UDim2.new(0,44,0,44), BackgroundTransparency = 1,
+                            Position = UDim2.new(kanan and -0.1 or 1.05, 0, y, 0) }, layer)
+                        ikan(f, Color3.fromHSV(math.random(), 0.65, 1))
+                        if not kanan then f.Rotation = 180 end
+                        local t = TS:Create(f, TweenInfo.new(math.random(5, 9), Enum.EasingStyle.Linear),
+                            { Position = UDim2.new(kanan and 1.05 or -0.1, 0, y + math.random(-6, 6)/100, 0) })
+                        t.Completed:Connect(function() f:Destroy() end)
+                        t:Play()
+                    end
+                    task.wait(1.6)
+                end
+            end)
+        elseif id == "extra" then
+            local bar = {}
+            for i = 1, 24 do
+                bar[i] = make("Frame", { AnchorPoint = Vector2.new(0,1), Position = UDim2.new((i-1)/24,1,1,0),
+                    Size = UDim2.new(1/24,-3,0,6), BackgroundColor3 = Color3.fromHSV(0.72 + i/160, 0.7, 1),
+                    BackgroundTransparency = 0.35, Active = false }, layer)
+            end
+            task.spawn(function()
+                while alive and sesi == punyaku do
+                    local s = state.musicSound
+                    local keras = s and s.IsPlaying and math.clamp(s.PlaybackLoudness / 400, 0.15, 1) or 0.08
+                    for i, f in ipairs(bar) do
+                        local tinggi = 5 + keras * 100 * math.abs(math.sin(os.clock()*5 + i*0.7))
+                        f.Size = UDim2.new(1/24, -3, 0, tinggi)
+                    end
+                    task.wait(0.05)
+                end
+            end)
+        elseif id == "fitur terbaru" then
+            for i = 1, 11 do
+                for _, tegak in ipairs({ true, false }) do
+                    make("Frame", { BackgroundColor3 = WARNA[id], BackgroundTransparency = 0.85, Active = false,
+                        Size = tegak and UDim2.new(0,1,1,0) or UDim2.new(1,0,0,1),
+                        Position = tegak and UDim2.new(i/12,0,0,0) or UDim2.new(0,0,i/12,0) }, layer)
+                end
+            end
+        end
+    end
+
+    connect(RunService.RenderStepped, function(dt)
+        if not panel.Visible then return end
+        local s = state.musicSound
+        if piringan and s and s.IsPlaying then piringan.Rotation = (piringan.Rotation + dt*140) % 360 end
+        if neonBanner and state.tab == "fitur terbaru" then
+            local h = (os.clock() * 0.12) % 1
+            neonBanner.Color = ColorSequence.new(Color3.fromHSV(h,0.8,0.65), Color3.fromHSV((h+0.35)%1,0.8,0.3))
+        end
+    end)
+
+    local lama = selectTab
+    selectTab = function(id) lama(id); latar(id) end
+    table.insert(cleanups, function() sesi = sesi + 1 end)
+end)()
+
 -- INIT
 selectTab("home")
 refreshSavedList()
