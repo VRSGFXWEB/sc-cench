@@ -256,15 +256,15 @@ end
 -- GUI PALING ATAS
 -- ============================================================
 -- Warna sengaja tanpa "local" supaya tidak memakan register level atas
-YEL = Color3.fromRGB(139,124,246)
-PINK = Color3.fromRGB(58,52,92)
-CYAN = Color3.fromRGB(34,34,41)
-RED = Color3.fromRGB(190,65,80)
-BLACK = Color3.fromRGB(52,52,62)
-WHITE = Color3.fromRGB(24,24,29)
-CREAM = Color3.fromRGB(15,15,18)
-ORANGE = Color3.fromRGB(44,40,66)
-GREEN = Color3.fromRGB(44,112,92)
+YEL = Color3.fromRGB(124, 98, 240)
+PINK = Color3.fromRGB(98, 80, 196)
+CYAN = Color3.fromRGB(44, 44, 60)
+RED = Color3.fromRGB(200, 62, 80)
+BLACK = Color3.fromRGB(46, 46, 62)
+WHITE = Color3.fromRGB(23, 23, 31)
+CREAM = Color3.fromRGB(14, 14, 19)
+ORANGE = Color3.fromRGB(58, 48, 104)
+GREEN = Color3.fromRGB(52, 150, 105)
 TEXT = Color3.fromRGB(236, 236, 244)
 SUB = Color3.fromRGB(145, 145, 166)
 
@@ -301,7 +301,7 @@ local function make(class, props, parent)
 end
 local function round(obj, r)
     local c = obj:FindFirstChildOfClass("UICorner") or Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, r or 10); c.Parent = obj
+    c.CornerRadius = UDim.new(0, r or 13); c.Parent = obj
     return c
 end
 local function border(obj)
@@ -316,7 +316,7 @@ local function label(parent, props)
 end
 local function button(parent, text, color, cb, props)
     local base = { BackgroundColor3 = color, Text = text, TextColor3 = TEXT,
-        Font = Enum.Font.GothamMedium, TextSize = 11, Active = true, AutoButtonColor = true }
+        Font = Enum.Font.GothamBlack, TextSize = 11, Active = true, AutoButtonColor = true }
     for k, v in pairs(props or {}) do base[k] = v end
     if color == RED then base.BackgroundColor3 = Color3.fromRGB(10, 10, 12) end
     local b = make("TextButton", base, parent)
@@ -2001,7 +2001,7 @@ end
         BackgroundColor3 = Color3.fromRGB(10, 10, 12), TextColor3 = TEXT, Text = "MUTAR", TextSize = 12,
         Font = Enum.Font.GothamBlack, AutoButtonColor = false, Visible = false, ZIndex = 20 }, gui)
     make("UICorner", { CornerRadius = UDim.new(1, 0) }, btn)
-    make("UIStroke", { Thickness = 1.5, Color = Color3.fromRGB(255, 60, 160),
+    make("UIStroke", { Thickness = 3, Color = Color3.fromRGB(255, 60, 160),
         ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, btn)
 
     local function stop()
@@ -3104,7 +3104,7 @@ do
         Text = "AMBIL", TextSize = 12, Font = Enum.Font.GothamBlack, AutoButtonColor = false,
         Active = true, Visible = false, ZIndex = 20 }, gui)
     make("UICorner", { CornerRadius = UDim.new(1, 0) }, btn)
-    make("UIStroke", { Thickness = 1.5, Color = Color3.fromRGB(255, 50, 50),
+    make("UIStroke", { Thickness = 3, Color = Color3.fromRGB(255, 50, 50),
         ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, btn)
 
     local function clearNet()
@@ -3306,7 +3306,7 @@ end
         BackgroundColor3 = Color3.fromRGB(10, 10, 12), TextColor3 = TEXT, Text = "TARIK", TextSize = 12,
         Font = Enum.Font.GothamBlack, AutoButtonColor = false, Visible = false, ZIndex = 20 }, gui)
     make("UICorner", { CornerRadius = UDim.new(1, 0) }, btn)
-    make("UIStroke", { Thickness = 1.5, Color = YEL, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, btn)
+    make("UIStroke", { Thickness = 3, Color = YEL, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, btn)
     local aim = make("Frame", { Size = UDim2.new(0, 6, 0, 6), AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.new(0.5, 0, 0.5, 0), BackgroundColor3 = YEL, Visible = false }, gui)
     round(aim, 3)
@@ -4852,134 +4852,122 @@ end)()
     end)
 end)()
 
--- TAMPILAN V4: flat, rapi (kosmetik)
+-- TAMPILAN: hero 3D per kategori, judul serif, warna kalem
 ;(function()
-    local TS = game:GetService("TweenService")
     local C = Color3.fromRGB
-    local AKSEN = { horror = C(214,62,70), fishing = C(86,176,214), extra = C(94,196,150), survival = C(110,190,140),
-        record = C(224,100,116), visual = C(112,150,232), utility = C(214,164,92) }
-    local SUBJUDUL = { home = "Ringkasan dan pengaturan", survival = "Gerak dan bertahan", record = "Rekam dan putar jalur",
-        fishing = "Lempar, tunggu, angkat", visual = "Grafik dan tampilan", utility = "Server dan pemain",
-        extra = "Musik dan lirik", plus = "Alat tambahan", horror = "Jangan menoleh", ["fitur terbaru"] = "Baru ditambahkan" }
-    local LATAR = { horror = C(19,12,11), fishing = C(9,19,29) }
+    local GELAP = C(12,12,17)
+    local SERIF = Font.new("rbxasset://fonts/families/PlayfairDisplay.json", Enum.FontWeight.SemiBold)
+    local INFO = {
+        home = { "Home", "Selamat datang kembali.", C(140,108,214) },
+        survival = { "Survival", "Bertahan. Beradaptasi.", C(86,158,112) },
+        record = { "Record", "Rekam jalur, putar lagi.", C(178,72,80) },
+        fishing = { "Fishing", "Tenang. Sabar.", C(74,140,190) },
+        visual = { "Visual", "Atur tampilan sesuai gayamu.", C(92,120,200) },
+        utility = { "Utility", "Alat bantu server dan pemain.", C(190,142,82) },
+        extra = { "Extra", "Musik untuk menemani.", C(62,158,146) },
+        plus = { "Plus", "Alat tambahan.", C(146,102,196) },
+        horror = { "Horror", "Tidak semua ingin ditemukan.", C(170,48,48) },
+        ["fitur terbaru"] = { "Terbaru", "Hal baru untuk dicoba.", C(72,160,160) },
+    }
+    local function info(id) return INFO[id] or { id:upper(), "", C(140,108,214) } end
 
-    local layer = make("Frame", { Name = "TemaLatar", Size = UDim2.new(1,0,1,0), ClipsDescendants = true,
-        Active = false, ZIndex = 1, BackgroundColor3 = CREAM }, panel)
-    round(layer, 12)
-    bgImg.ImageTransparency = 1
-    for _, o in ipairs(panel:GetChildren()) do
-        if o.ClassName == "Frame" and o.ZIndex == 2 and o ~= layer then o.Visible = false end
-    end
-    local function garis(obj, warna, tembus)
-        local s = obj:FindFirstChildOfClass("UIStroke")
-        if s then s.Color, s.Thickness, s.Transparency = warna, 1, tembus end
-    end
-
-    for id, page in pairs(pages) do
-        local h = make("Frame", { Size = UDim2.new(1,0,0,40), BackgroundTransparency = 1, LayoutOrder = -1000 }, page)
-        local bar = make("Frame", { Size = UDim2.new(0,3,0,28), Position = UDim2.new(0,2,0,6),
-            BackgroundColor3 = AKSEN[id] or YEL }, h)
-        round(bar, 2)
-        label(h, { Size = UDim2.new(1,-20,0,20), Position = UDim2.new(0,14,0,4),
-            Text = id:sub(1,1):upper() .. id:sub(2), Font = Enum.Font.GothamBold, TextSize = 17 })
-        label(h, { Size = UDim2.new(1,-20,0,14), Position = UDim2.new(0,14,0,24), Text = SUBJUDUL[id] or "",
-            Font = Enum.Font.Gotham, TextSize = 10, TextColor3 = SUB })
-    end
-
-    local function cat(o, aksen)
-        if o:IsA("TextLabel") then
-            if o.Font == Enum.Font.GothamBlack then o.Font = Enum.Font.GothamBold end
-            return
-        end
-        if not (o:IsA("Frame") or o:IsA("TextButton")) then return end
-        local s = o:FindFirstChildOfClass("UIStroke")
-        if s then garis(o, Color3.new(1,1,1), 0.9) end
-        -- judul bagian: tanpa kotak, cukup teks kecil berwarna aksen
-        if o:IsA("Frame") and o.Size.Y.Offset == 24 and o.Size.X.Scale == 1 then
-            local t = o:FindFirstChildOfClass("TextLabel")
-            if t then
-                o.BackgroundTransparency = 1
-                if s then s.Transparency = 1 end
-                t.TextColor3, t.TextSize, t.Position = aksen, 10, UDim2.new(0,2,0,0)
-            end
-        end
-    end
-
-    local dicat, sesi = {}, 0
-    local function hias(id)
-        sesi = sesi + 1
-        local aku, aksen = sesi, AKSEN[id] or YEL
-        layer:ClearAllChildren(); round(layer, 12)
-        layer.BackgroundColor3 = LATAR[id] or CREAM
-        header.BackgroundColor3 = WHITE; garis(header, Color3.new(1,1,1), 0.9)
-        garis(panel, Color3.new(1,1,1), 0.85)
-        for k, btn in pairs(tabButtons) do
-            local aktif = k == id
-            btn.BackgroundColor3 = WHITE
-            btn.BackgroundTransparency = aktif and 0 or 1
-            btn.TextColor3 = aktif and aksen or SUB
-            btn.Font = Enum.Font.GothamMedium
-            garis(btn, Color3.new(1,1,1), 1)
-        end
-        if pages[id] and not dicat[id] then
-            dicat[id] = true
-            for _, o in ipairs(pages[id]:GetDescendants()) do cat(o, aksen) end
-            connect(pages[id].DescendantAdded, function(o) task.defer(cat, o, aksen) end)
-        end
-
-        local function kotak(size, pos, warna, tembus, bulat)
-            local f = make("Frame", { Size = size, Position = pos, BackgroundColor3 = warna,
-                BackgroundTransparency = tembus or 0, Active = false }, layer)
-            if bulat then round(f, bulat) end
-            return f
-        end
-        if id == "horror" then
-            -- serat kayu halus
-            for i = 0, 46 do
-                kotak(UDim2.new(0,1,1,0), UDim2.new(i/47 + math.random()/90,0,0,0),
-                    i % 6 == 0 and C(6,3,3) or C(74,44,30), i % 6 == 0 and 0 or math.random(55,85)/100)
-            end
-        elseif id == "fishing" then
-            for i = 0, 3 do
-                local w = kotak(UDim2.new(1.4,0,0,1), UDim2.new(-0.2,0,0.8 + i*0.05,0), aksen, 0.7 + i*0.06)
-                TS:Create(w, TweenInfo.new(3 + i, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-                    { Position = w.Position + UDim2.new(0.12,0,0,4) }):Play()
-            end
-        end
-        if id ~= "horror" and id ~= "fishing" then return end
+    local cache, menunggu = {}, {}
+    local function muat(img, nama)
+        if not (writefile and customAsset and isfile) then return end
+        if cache[nama] then img.Image = cache[nama]; return end
+        if menunggu[nama] then table.insert(menunggu[nama], img); return end
+        menunggu[nama] = { img }
         task.spawn(function()
-            while alive and sesi == aku do
-                if panel.Visible then
-                    local x = math.random()
-                    local f, tujuan, lama
-                    if id == "horror" then
-                        f = kotak(UDim2.new(0,2,0,0), UDim2.new(x,0,0,0), C(150,14,22), 0.1, 2)
-                        tujuan, lama = { Size = UDim2.new(0,2,0,math.random(50,150)), BackgroundTransparency = 1 }, 4
-                    else
-                        local y = math.random(20,90)/100
-                        f = kotak(UDim2.new(0,16,0,6), UDim2.new(-0.05,0,y,0), aksen, 0.65, 6)
-                        make("Frame", { Size = UDim2.new(0,5,0,5), Position = UDim2.new(0,-4,0,0), Rotation = 45,
-                            BackgroundColor3 = aksen, BackgroundTransparency = 0.65 }, f)
-                        tujuan, lama = { Position = UDim2.new(1.05,0,y,0) }, math.random(9,14)
-                    end
-                    local tw = TS:Create(f, TweenInfo.new(lama, Enum.EasingStyle.Sine), tujuan)
-                    tw.Completed:Connect(function() f:Destroy() end)
-                    tw:Play()
-                end
-                task.wait(id == "horror" and 0.9 or 2.5)
+            local file = "hero_" .. nama .. ".jpg"
+            if not isfile(file) then
+                local body = httpGet(REPO .. file)
+                if not body or fileKind(body) ~= "jpg" then notify("Gambar belum ada: " .. file); return end
+                writefile(file, body)
+            end
+            local ok, id = pcall(customAsset, file)
+            if ok then
+                cache[nama] = id
+                for _, i in ipairs(menunggu[nama]) do i.Image = id end
             end
         end)
     end
 
-    local klik = make("Sound", { SoundId = "rbxasset://sounds/clickfast.wav", Volume = 0.4 }, SoundService)
+    local hero = {}
+    for id, page in pairs(pages) do
+        local t = info(id)
+        local h = make("ImageLabel", { Size = UDim2.new(1,0,0,132), LayoutOrder = -1000, ClipsDescendants = true,
+            BackgroundColor3 = t[3]:Lerp(GELAP, 0.75), ScaleType = Enum.ScaleType.Crop }, page)
+        round(h, 16)
+        make("UIStroke", { Color = t[3], Transparency = 0.6, Thickness = 1 }, h)
+        muat(h, id == "fitur terbaru" and "terbaru" or (INFO[id] and id or "home"))
+        local judul = label(h, { Size = UDim2.new(0.7,0,0,40), Position = UDim2.new(0,18,0,34), Text = t[1], TextSize = 30 })
+        pcall(function() judul.FontFace = SERIF end)
+        label(h, { Size = UDim2.new(0.6,0,0,30), Position = UDim2.new(0,18,0,78), Text = t[2], TextSize = 11,
+            Font = Enum.Font.Gotham, TextColor3 = C(210,208,222) })
+        hero[id] = h
+    end
+
+    local function cat(o, aksen)
+        if not (o:IsA("Frame") or o:IsA("TextButton")) or (o:IsA("TextButton") and o.Text == "") then return end
+        local c = o.BackgroundColor3
+        if c ~= WHITE and c ~= CREAM and c ~= CYAN and c ~= ORANGE then return end
+        o.BackgroundColor3 = aksen:Lerp(GELAP, c == WHITE and 0.86 or 0.74)
+        local k = o:FindFirstChildOfClass("UICorner")
+        if k then k.CornerRadius = UDim.new(0, 12) end
+        local s = o:FindFirstChildOfClass("UIStroke")
+        if s then s.Color, s.Transparency, s.Thickness = aksen, 0.72, 1 end
+    end
+    for id, page in pairs(pages) do
+        local aksen = info(id)[3]
+        for _, o in ipairs(page:GetDescendants()) do cat(o, aksen) end
+        connect(page.DescendantAdded, function(o) task.defer(cat, o, aksen) end)
+    end
+    bgImg.ImageTransparency = 1
+
+    local klik = make("Sound", { SoundId = "rbxasset://sounds/clickfast.wav", Volume = 0.35 }, SoundService)
     local function bunyi(o)
         if o:IsA("TextButton") then connect(o.Activated, function() SoundService:PlayLocalSound(klik) end) end
     end
     for _, o in ipairs(gui:GetDescendants()) do bunyi(o) end
     connect(gui.DescendantAdded, bunyi)
 
-    local lama = selectTab
-    selectTab = function(id) lama(id); hias(id) end
+    local sesi, lama = 0, selectTab
+    selectTab = function(id)
+        lama(id)
+        sesi = sesi + 1
+        local aku, aksen = sesi, info(id)[3]
+        local dasar = aksen:Lerp(GELAP, 0.92)
+        bgFallback.BackgroundColor3 = dasar
+        header.BackgroundColor3 = dasar
+        local s = panel:FindFirstChildOfClass("UIStroke")
+        s.Color, s.Transparency = aksen, 0.5
+        for k, b in pairs(tabButtons) do
+            b.BackgroundColor3 = aksen:Lerp(GELAP, 0.55)
+            b.BackgroundTransparency = k == id and 0 or 1
+            b.TextColor3 = k == id and TEXT or SUB
+        end
+        task.spawn(function()
+            -- partikel halus di hero (Horror: tetesan)
+            local h = hero[id]
+            while alive and sesi == aku and h do
+                if panel.Visible then
+                    local horor = id == "horror"
+                    local x = math.random()
+                    local d = make("Frame", { Size = UDim2.new(0, horor and 3 or 4, 0, horor and 9 or 4),
+                        Position = UDim2.new(x, 0, horor and 0 or 1, 0), Active = false,
+                        BackgroundColor3 = horor and C(140,8,12) or aksen:Lerp(Color3.new(1,1,1), 0.6),
+                        BackgroundTransparency = horor and 0 or 0.4 }, h)
+                    round(d, 4)
+                    local tw = game:GetService("TweenService"):Create(d, TweenInfo.new(horor and 1.4 or 4,
+                        horor and Enum.EasingStyle.Quad or Enum.EasingStyle.Sine, Enum.EasingDirection.In),
+                        { Position = UDim2.new(x, 0, horor and 1 or 0, 0), BackgroundTransparency = horor and 0 or 1 })
+                    tw.Completed:Connect(function() d:Destroy() end)
+                    tw:Play()
+                end
+                task.wait(0.5)
+            end
+        end)
+    end
     table.insert(cleanups, function() sesi = sesi + 1; klik:Destroy() end)
 end)()
 
