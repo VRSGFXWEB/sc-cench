@@ -256,15 +256,15 @@ end
 -- GUI PALING ATAS
 -- ============================================================
 -- Warna sengaja tanpa "local" supaya tidak memakan register level atas
-YEL = Color3.fromRGB(124, 98, 240)
-PINK = Color3.fromRGB(98, 80, 196)
-CYAN = Color3.fromRGB(44, 44, 60)
-RED = Color3.fromRGB(200, 62, 80)
-BLACK = Color3.fromRGB(46, 46, 62)
-WHITE = Color3.fromRGB(23, 23, 31)
-CREAM = Color3.fromRGB(14, 14, 19)
-ORANGE = Color3.fromRGB(58, 48, 104)
-GREEN = Color3.fromRGB(52, 150, 105)
+YEL = Color3.fromRGB(139,124,246)
+PINK = Color3.fromRGB(58,52,92)
+CYAN = Color3.fromRGB(34,34,41)
+RED = Color3.fromRGB(190,65,80)
+BLACK = Color3.fromRGB(52,52,62)
+WHITE = Color3.fromRGB(24,24,29)
+CREAM = Color3.fromRGB(15,15,18)
+ORANGE = Color3.fromRGB(44,40,66)
+GREEN = Color3.fromRGB(44,112,92)
 TEXT = Color3.fromRGB(236, 236, 244)
 SUB = Color3.fromRGB(145, 145, 166)
 
@@ -301,7 +301,7 @@ local function make(class, props, parent)
 end
 local function round(obj, r)
     local c = obj:FindFirstChildOfClass("UICorner") or Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, r or 13); c.Parent = obj
+    c.CornerRadius = UDim.new(0, r or 10); c.Parent = obj
     return c
 end
 local function border(obj)
@@ -316,7 +316,7 @@ local function label(parent, props)
 end
 local function button(parent, text, color, cb, props)
     local base = { BackgroundColor3 = color, Text = text, TextColor3 = TEXT,
-        Font = Enum.Font.GothamBlack, TextSize = 11, Active = true, AutoButtonColor = true }
+        Font = Enum.Font.GothamMedium, TextSize = 11, Active = true, AutoButtonColor = true }
     for k, v in pairs(props or {}) do base[k] = v end
     if color == RED then base.BackgroundColor3 = Color3.fromRGB(10, 10, 12) end
     local b = make("TextButton", base, parent)
@@ -2001,7 +2001,7 @@ end
         BackgroundColor3 = Color3.fromRGB(10, 10, 12), TextColor3 = TEXT, Text = "MUTAR", TextSize = 12,
         Font = Enum.Font.GothamBlack, AutoButtonColor = false, Visible = false, ZIndex = 20 }, gui)
     make("UICorner", { CornerRadius = UDim.new(1, 0) }, btn)
-    make("UIStroke", { Thickness = 3, Color = Color3.fromRGB(255, 60, 160),
+    make("UIStroke", { Thickness = 1.5, Color = Color3.fromRGB(255, 60, 160),
         ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, btn)
 
     local function stop()
@@ -3104,7 +3104,7 @@ do
         Text = "AMBIL", TextSize = 12, Font = Enum.Font.GothamBlack, AutoButtonColor = false,
         Active = true, Visible = false, ZIndex = 20 }, gui)
     make("UICorner", { CornerRadius = UDim.new(1, 0) }, btn)
-    make("UIStroke", { Thickness = 3, Color = Color3.fromRGB(255, 50, 50),
+    make("UIStroke", { Thickness = 1.5, Color = Color3.fromRGB(255, 50, 50),
         ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, btn)
 
     local function clearNet()
@@ -3306,7 +3306,7 @@ end
         BackgroundColor3 = Color3.fromRGB(10, 10, 12), TextColor3 = TEXT, Text = "TARIK", TextSize = 12,
         Font = Enum.Font.GothamBlack, AutoButtonColor = false, Visible = false, ZIndex = 20 }, gui)
     make("UICorner", { CornerRadius = UDim.new(1, 0) }, btn)
-    make("UIStroke", { Thickness = 3, Color = YEL, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, btn)
+    make("UIStroke", { Thickness = 1.5, Color = YEL, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, btn)
     local aim = make("Frame", { Size = UDim2.new(0, 6, 0, 6), AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.new(0.5, 0, 0.5, 0), BackgroundColor3 = YEL, Visible = false }, gui)
     round(aim, 3)
@@ -4852,182 +4852,126 @@ end)()
     end)
 end)()
 
--- TAMPILAN V3 (kosmetik)
+-- TAMPILAN V4: flat, rapi (kosmetik)
 ;(function()
     local TS = game:GetService("TweenService")
     local C = Color3.fromRGB
-    local PUTIH, GELAP, KREM = C(245,245,250), C(10,10,16), C(248,238,210)
-    -- atas, bawah, kartu, tombol, aksen, judul, kecil
-    local T = {
-        home = { C(48,22,96), C(8,6,18), C(34,24,62), C(72,48,140), C(170,130,255), "C E N C H", "Precision. Speed. Style." },
-        horror = { C(70,28,16), C(12,5,4), C(32,14,10), C(205,18,24), C(240,40,40), "JANGAN MENOLEH", "DIA NUNGGU DI BELAKANGMU" },
-        fishing = { C(150,198,222), C(222,206,170), C(14,52,78), C(28,98,132), C(120,215,240), "DERMAGA", "Lempar, tunggu, angkat." },
-        extra = { C(84,124,132), C(20,38,46), C(38,66,76), C(66,106,112), C(120,220,170), "Soundbeats", "Musik dan lirik" },
-        survival = { C(20,74,60), C(6,18,18), C(16,42,36), C(34,92,70), C(90,230,160), "SURVIVAL", "Gerak dan bertahan" },
-        visual = { C(30,50,110), C(6,8,20), C(20,28,56), C(48,66,132), C(130,170,255), "LENSA", "Grafik dan tampilan" },
-        ["fitur terbaru"] = { C(40,20,80), C(4,24,34), C(16,26,46), C(34,86,110), C(70,240,230), "NEON LAB", "Fitur paling baru" },
-    }
-    local function tema(id)
-        return T[id] or { T.home[1], T.home[2], T.home[3], T.home[4], T.home[5], id:upper(), "CenchHub" }
-    end
-
-    local function b(p, sx, sy, w, h, warna, bulat, putar, tembus)
-        local f = make("Frame", { AnchorPoint = Vector2.new(0.5,0.5), Position = UDim2.new(sx,0,sy,0),
-            Size = UDim2.new(0,w,0,h), BackgroundColor3 = warna, Rotation = putar or 0,
-            BackgroundTransparency = tembus or 0, Active = false }, p)
-        if bulat then round(f, bulat) end
-        return f
-    end
-    local function cincin(p, sx, sy, d, warna, tebal, tembus)
-        local f = b(p, sx, sy, d, d, warna, 999, 0, 1)
-        make("UIStroke", { Color = warna, Thickness = tebal, Transparency = tembus or 0 }, f)
-        return f
-    end
-    local function kompas(p, sx, sy, d, warna)
-        cincin(p, sx, sy, d, warna, 2, 0.2); cincin(p, sx, sy, d*0.72, warna, 1, 0.4)
-        for i = 0, 3 do b(p, sx, sy, i < 2 and 3 or 1, d*(i < 2 and 1.2 or 0.9), warna, 2, i < 2 and i*90 or i*90-45) end
-        b(p, sx, sy, d*0.18, d*0.18, warna, 2, 45)
-    end
-    local function jangkar(p, sx, sy, warna)
-        local k = b(p, sx, sy, 1, 1, warna, nil, -20, 1)
-        cincin(k, 0, -34, 14, warna, 4)
-        b(k,0,0,6,58,warna,3); b(k,0,-16,32,5,warna,3)
-        b(k,-14,21,30,6,warna,3,40); b(k,14,21,30,6,warna,3,-40)
-        b(k,-25,11,10,10,warna,2,45); b(k,25,11,10,10,warna,2,45)
-    end
-    local function tali(p, x1, y1, x2, y2)
-        for i = 0, 34 do
-            local u = i/34
-            b(p, x1+(x2-x1)*u, y1+(y2-y1)*u + math.sin(u*math.pi*2)*0.03, 20, 7, C(176,146,100), 4, 25)
-        end
-    end
+    local AKSEN = { horror = C(214,62,70), fishing = C(86,176,214), extra = C(94,196,150), survival = C(110,190,140),
+        record = C(224,100,116), visual = C(112,150,232), utility = C(214,164,92) }
+    local SUBJUDUL = { home = "Ringkasan dan pengaturan", survival = "Gerak dan bertahan", record = "Rekam dan putar jalur",
+        fishing = "Lempar, tunggu, angkat", visual = "Grafik dan tampilan", utility = "Server dan pemain",
+        extra = "Musik dan lirik", plus = "Alat tambahan", horror = "Jangan menoleh", ["fitur terbaru"] = "Baru ditambahkan" }
+    local LATAR = { horror = C(19,12,11), fishing = C(9,19,29) }
 
     local layer = make("Frame", { Name = "TemaLatar", Size = UDim2.new(1,0,1,0), ClipsDescendants = true,
-        Active = false, ZIndex = 1, BackgroundColor3 = C(255,255,255) }, panel)
-    round(layer, 14)
-    local gradLatar = make("UIGradient", { Rotation = 100 }, layer)
+        Active = false, ZIndex = 1, BackgroundColor3 = CREAM }, panel)
+    round(layer, 12)
     bgImg.ImageTransparency = 1
-    local sisi
     for _, o in ipairs(panel:GetChildren()) do
-        if o.ClassName == "Frame" and o.ZIndex == 2 then sisi = o end
+        if o.ClassName == "Frame" and o.ZIndex == 2 and o ~= layer then o.Visible = false end
+    end
+    local function garis(obj, warna, tembus)
+        local s = obj:FindFirstChildOfClass("UIStroke")
+        if s then s.Color, s.Thickness, s.Transparency = warna, 1, tembus end
     end
 
-    -- banner tiap tab
     for id, page in pairs(pages) do
-        local t, horor = tema(id), id == "horror"
-        local h = make("Frame", { Size = UDim2.new(1,0,0, horor and 100 or 76), LayoutOrder = -1000,
-            BackgroundColor3 = C(255,255,255), ClipsDescendants = true }, page)
-        round(h, 16)
-        make("UIGradient", { Rotation = 20, Color = ColorSequence.new(t[5]:Lerp(GELAP,0.55), t[3]:Lerp(GELAP,0.4)) }, h)
-        make("UIStroke", { Color = t[5], Thickness = 1, Transparency = 0.5 }, h)
-        label(h, { Size = UDim2.new(1,-90,0,14), Position = UDim2.new(0,16,0,10), Text = t[7], TextSize = 10,
-            TextColor3 = KREM, Font = Enum.Font.Gotham })
-        label(h, { Size = UDim2.new(1,-90,0, horor and 62 or 40), Position = UDim2.new(0,16,0,28), Text = t[6],
-            TextSize = horor and 30 or 24, TextColor3 = horor and KREM or PUTIH,
-            Font = horor and Enum.Font.Oswald or Enum.Font.GothamBlack })
-        if horor then
-            for i = 0, 2 do b(h, 0.22, 0.52 + i*0.06, 190 - i*30, 4, t[5], 3, -7 + i*3, 0.25) end
-            b(h,0.88,0.4,34,44,C(30,8,6),18); b(h,0.88,0.8,56,46,C(30,8,6),18)
-            b(h,0.86,0.38,6,4,C(255,190,60),4); b(h,0.9,0.38,6,4,C(255,190,60),4)
-        elseif id == "fishing" then kompas(h, 0.9, 0.5, 44, KREM)
-        elseif id == "extra" then
-            cincin(h,0.9,0.5,48,GELAP,9); cincin(h,0.9,0.5,28,GELAP,5); b(h,0.9,0.5,14,14,t[5],20)
-        else
-            b(h,0.9,0.5,46,46,t[5],999,0,0.15); cincin(h,0.9,0.5,62,t[5],1,0.4); b(h,0.9,0.5,16,16,PUTIH,3,45)
+        local h = make("Frame", { Size = UDim2.new(1,0,0,40), BackgroundTransparency = 1, LayoutOrder = -1000 }, page)
+        local bar = make("Frame", { Size = UDim2.new(0,3,0,28), Position = UDim2.new(0,2,0,6),
+            BackgroundColor3 = AKSEN[id] or YEL }, h)
+        round(bar, 2)
+        label(h, { Size = UDim2.new(1,-20,0,20), Position = UDim2.new(0,14,0,4),
+            Text = id:sub(1,1):upper() .. id:sub(2), Font = Enum.Font.GothamBold, TextSize = 17 })
+        label(h, { Size = UDim2.new(1,-20,0,14), Position = UDim2.new(0,14,0,24), Text = SUBJUDUL[id] or "",
+            Font = Enum.Font.Gotham, TextSize = 10, TextColor3 = SUB })
+    end
+
+    local function cat(o, aksen)
+        if o:IsA("TextLabel") then
+            if o.Font == Enum.Font.GothamBlack then o.Font = Enum.Font.GothamBold end
+            return
+        end
+        if not (o:IsA("Frame") or o:IsA("TextButton")) then return end
+        local s = o:FindFirstChildOfClass("UIStroke")
+        if s then garis(o, Color3.new(1,1,1), 0.9) end
+        -- judul bagian: tanpa kotak, cukup teks kecil berwarna aksen
+        if o:IsA("Frame") and o.Size.Y.Offset == 24 and o.Size.X.Scale == 1 then
+            local t = o:FindFirstChildOfClass("TextLabel")
+            if t then
+                o.BackgroundTransparency = 1
+                if s then s.Transparency = 1 end
+                t.TextColor3, t.TextSize, t.Position = aksen, 10, UDim2.new(0,2,0,0)
+            end
         end
     end
 
-    local dicat = {}
-    local function cat(o, t)
-        if not (o:IsA("Frame") or o:IsA("TextButton")) then return end
-        if o:IsA("TextButton") and o.Text == "" then return end
-        local c = o.BackgroundColor3
-        if c == WHITE then
-            o.BackgroundColor3 = t[3]
-            if o:IsA("Frame") then o.BackgroundTransparency = 0.12 end
-        elseif c == CREAM or c == CYAN or c == ORANGE then o.BackgroundColor3 = t[4]
-        else return end
-        local k = o:FindFirstChildOfClass("UICorner")
-        if k then k.CornerRadius = UDim.new(0, o:IsA("TextButton") and 999 or 14) end
-        local s = o:FindFirstChildOfClass("UIStroke")
-        if s then s.Color = t[5]:Lerp(PUTIH, 0.3); s.Transparency = 0.65 end
-    end
-
-    local sesi = 0
+    local dicat, sesi = {}, 0
     local function hias(id)
-        local t, jenis = tema(id), id
         sesi = sesi + 1
-        local aku = sesi
-        layer:ClearAllChildren()
-        gradLatar = make("UIGradient", { Rotation = 100, Color = ColorSequence.new(t[1], t[2]) }, layer)
-        round(layer, 14)
-        header.BackgroundColor3 = t[3]
-        if sisi then sisi.BackgroundColor3 = t[3]; sisi:ClearAllChildren(); round(sisi, 18); sisi.BackgroundTransparency = 0.15 end
-        panel:FindFirstChildOfClass("UIStroke").Color = t[5]
+        local aku, aksen = sesi, AKSEN[id] or YEL
+        layer:ClearAllChildren(); round(layer, 12)
+        layer.BackgroundColor3 = LATAR[id] or CREAM
+        header.BackgroundColor3 = WHITE; garis(header, Color3.new(1,1,1), 0.9)
+        garis(panel, Color3.new(1,1,1), 0.85)
         for k, btn in pairs(tabButtons) do
-            btn.BackgroundColor3 = t[5]:Lerp(GELAP, 0.4)
-            btn.BackgroundTransparency = k == id and 0 or 1
-            local s = btn:FindFirstChildOfClass("UIStroke")
-            if s then s.Transparency = 1 end
+            local aktif = k == id
+            btn.BackgroundColor3 = WHITE
+            btn.BackgroundTransparency = aktif and 0 or 1
+            btn.TextColor3 = aktif and aksen or SUB
+            btn.Font = Enum.Font.GothamMedium
+            garis(btn, Color3.new(1,1,1), 1)
         end
         if pages[id] and not dicat[id] then
             dicat[id] = true
-            for _, o in ipairs(pages[id]:GetDescendants()) do cat(o, t) end
-            connect(pages[id].DescendantAdded, function(o) task.defer(cat, o, t) end)
+            for _, o in ipairs(pages[id]:GetDescendants()) do cat(o, aksen) end
+            connect(pages[id].DescendantAdded, function(o) task.defer(cat, o, aksen) end)
         end
 
-        if jenis == "fishing" then
-            -- peta laut: kompas, tali, jangkar (bisa diganti file cench_bg_fishing.png di folder workspace)
-            local f = "cench_bg_fishing.png"
-            if isfile and customAsset and isfile(f) then
-                make("ImageLabel", { Size = UDim2.new(1,0,1,0), BackgroundTransparency = 1,
-                    Image = customAsset(f), ScaleType = Enum.ScaleType.Crop }, layer)
-            else
-                kompas(layer,0.08,0.9,64,C(30,80,120)); kompas(layer,0.93,0.3,52,C(30,80,120))
-                kompas(layer,0.62,0.06,58,C(30,80,120))
-                tali(layer,0,0.1,0.5,0); tali(layer,0.45,1,1,0.72); jangkar(layer,0.92,0.86,C(40,120,130))
+        local function kotak(size, pos, warna, tembus, bulat)
+            local f = make("Frame", { Size = size, Position = pos, BackgroundColor3 = warna,
+                BackgroundTransparency = tembus or 0, Active = false }, layer)
+            if bulat then round(f, bulat) end
+            return f
+        end
+        if id == "horror" then
+            -- serat kayu halus
+            for i = 0, 46 do
+                kotak(UDim2.new(0,1,1,0), UDim2.new(i/47 + math.random()/90,0,0,0),
+                    i % 6 == 0 and C(6,3,3) or C(74,44,30), i % 6 == 0 and 0 or math.random(55,85)/100)
             end
-        elseif jenis == "horror" then
-            make("Frame", { Size = UDim2.new(1,0,0,6), BackgroundColor3 = C(125,0,8) }, layer)
-        elseif jenis == "extra" then
-            b(layer,0.15,0.9,260,260,C(40,110,80),999,0,0.6); b(layer,0.9,0.1,220,220,C(40,90,140),999,0,0.6)
-        else
-            local d = b(layer,0.6,0.95,520,520,t[5]:Lerp(GELAP,0.5),999,0,0.35)
-            make("UIStroke", { Color = t[5]:Lerp(PUTIH,0.5), Thickness = 3, Transparency = 0.4 }, d)
-            for i = 1, 5 do
-                local batu = b(layer, ({0.06,0.3,0.78,0.94,0.55})[i], 0.3 + (i%3)*0.24, 14+i*4, 12+i*3, t[3], 5, i*37)
-                make("UIStroke", { Color = t[5], Transparency = 0.5 }, batu)
-                TS:Create(batu, TweenInfo.new(3+i*0.4, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-                    { Position = batu.Position + UDim2.new(0,0,0,-14), Rotation = i*37 + 25 }):Play()
+        elseif id == "fishing" then
+            for i = 0, 3 do
+                local w = kotak(UDim2.new(1.4,0,0,1), UDim2.new(-0.2,0,0.8 + i*0.05,0), aksen, 0.7 + i*0.06)
+                TS:Create(w, TweenInfo.new(3 + i, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+                    { Position = w.Position + UDim2.new(0.12,0,0,4) }):Play()
             end
         end
-
-        if jenis == "horror" or jenis == "fishing" then
-            task.spawn(function()
-                while alive and sesi == aku do
-                    if panel.Visible then
-                        local x = math.random()
-                        local f, tujuan, lama
-                        if jenis == "horror" then
-                            f = b(layer, x, 0, math.random(3,6), math.random(10,26), C(150,0,12), 6)
-                            tujuan, lama = { Position = UDim2.new(x,0,1.1,0) }, 2.2
-                        else
-                            local d = math.random(4,11)
-                            f = cincin(layer, x, 1.05, d, PUTIH, 1.5, 0.2)
-                            tujuan, lama = { Position = UDim2.new(x,0,-0.05,0) }, 5
-                        end
-                        local tw = TS:Create(f, TweenInfo.new(lama, Enum.EasingStyle.Quad, Enum.EasingDirection.In), tujuan)
-                        tw.Completed:Connect(function() f:Destroy() end)
-                        tw:Play()
+        if id ~= "horror" and id ~= "fishing" then return end
+        task.spawn(function()
+            while alive and sesi == aku do
+                if panel.Visible then
+                    local x = math.random()
+                    local f, tujuan, lama
+                    if id == "horror" then
+                        f = kotak(UDim2.new(0,2,0,0), UDim2.new(x,0,0,0), C(150,14,22), 0.1, 2)
+                        tujuan, lama = { Size = UDim2.new(0,2,0,math.random(50,150)), BackgroundTransparency = 1 }, 4
+                    else
+                        local y = math.random(20,90)/100
+                        f = kotak(UDim2.new(0,16,0,6), UDim2.new(-0.05,0,y,0), aksen, 0.65, 6)
+                        make("Frame", { Size = UDim2.new(0,5,0,5), Position = UDim2.new(0,-4,0,0), Rotation = 45,
+                            BackgroundColor3 = aksen, BackgroundTransparency = 0.65 }, f)
+                        tujuan, lama = { Position = UDim2.new(1.05,0,y,0) }, math.random(9,14)
                     end
-                    task.wait(0.4)
+                    local tw = TS:Create(f, TweenInfo.new(lama, Enum.EasingStyle.Sine), tujuan)
+                    tw.Completed:Connect(function() f:Destroy() end)
+                    tw:Play()
                 end
-            end)
-        end
+                task.wait(id == "horror" and 0.9 or 2.5)
+            end
+        end)
     end
 
-    -- suara klik
-    local klik = make("Sound", { SoundId = "rbxasset://sounds/clickfast.wav", Volume = 0.6 }, SoundService)
+    local klik = make("Sound", { SoundId = "rbxasset://sounds/clickfast.wav", Volume = 0.4 }, SoundService)
     local function bunyi(o)
         if o:IsA("TextButton") then connect(o.Activated, function() SoundService:PlayLocalSound(klik) end) end
     end
@@ -5042,7 +4986,7 @@ end)()
 -- FITUR: auto fish, tombol freecam, mode pindah, clone avatar, lirik
 ;(function()
     local function bulat(teks, y, cb)
-        local btn = button(gui, teks, Color3.fromRGB(30,26,52), cb, { Size = UDim2.new(0,70,0,70),
+        local btn = button(gui, teks, WHITE, cb, { Size = UDim2.new(0,70,0,70),
             Position = UDim2.new(1,-180,0.5,y), Visible = false, TextWrapped = true })
         round(btn, 999)
         return btn
@@ -5178,8 +5122,10 @@ end)()
     local lalu, kini, nanti = teksBaris(6,20,11,SUB), teksBaris(28,38,16,TEXT), teksBaris(70,20,11,SUB)
     local layar = label(gui, { Size = UDim2.new(0,360,0,36), Position = UDim2.new(0.5,-180,1,-108), Text = "",
         TextSize = 15, TextStrokeTransparency = 0.2, TextXAlignment = Enum.TextXAlignment.Center, Visible = false })
+    local tampil = ""
     local function cariLirik()
         minta = minta + 1
+        tampil = ""
         local aku = minta
         baris, pesan = {}, "Nyari lirik..."
         if judul == "" then pesan = "Putar lagu dulu"; return end
@@ -5226,7 +5172,19 @@ end)()
                 local function ambil(i) return baris[i] and baris[i].s or "" end
                 lalu.Text, nanti.Text = ambil(n-1), ambil(n+1)
                 kini.Text = #baris == 0 and pesan or ambil(n)
-                layar.Text = s and kini.Text or ""
+                local teks = s and kini.Text or ""
+                if teks ~= tampil then
+                    tampil = teks
+                    local function pudar(v)
+                        game:GetService("TweenService"):Create(layar, TweenInfo.new(0.5),
+                            { TextTransparency = v, TextStrokeTransparency = v == 1 and 1 or 0.4 }):Play()
+                    end
+                    if teks == "" then pudar(1)
+                    else
+                        layar.Text = teks; pudar(0)
+                        if #baris == 0 then task.delay(2.5, function() if tampil == teks then pudar(1) end end) end
+                    end
+                end
             end
         end
     end)
